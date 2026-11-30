@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
+import { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { HistoryContext } from './HistoryContext';
 import historyStorage from './historyStorage';
 
@@ -29,7 +29,6 @@ export const PlaybackProvider = ({ children }) => {
   const [prevVolume, setPrevVolume] = useState(100);
 
   const historyContext = useContext(HistoryContext);
-  const { recordTrack } = historyContext || {};
 
   useEffect(() => {
     try {
@@ -38,16 +37,6 @@ export const PlaybackProvider = ({ children }) => {
       console.error('[Playback] Failed to save playback state:', error);
     }
   }, [currentTrack, isPlaying, currentTime]);
-
-  // Synchronize playback track info to HistoryContext and historyStorage
-  useEffect(() => {
-    if (!currentTrack?.id) return;
-    if (recordTrack) {
-      recordTrack(currentTrack);
-    } else {
-      historyStorage.addTrack(currentTrack);
-    }
-  }, [currentTrack?.id, recordTrack]);
 
   const toggleMute = () => {
     if (volume > 0) {
@@ -108,6 +97,7 @@ export const PlaybackProvider = ({ children }) => {
     <PlaybackContext.Provider value={{ 
       currentTrack, 
       isPlaying, 
+      setIsPlaying,
       playTrack, 
       togglePlayPause,
       startSleepTimer,

@@ -13,7 +13,6 @@ Muer is a dark, Spotify-inspired music web player built with React and Vite. It 
 - View the current song and queue in a dedicated player view
 - Persist playback state, navigation state, likes, playlists, and search results in browser `localStorage`
 - Cache trending tracks in the backend and refresh them every eight hours
-- End-to-end tests with Playwright
 
 ## Tech stack
 
@@ -24,7 +23,6 @@ Muer is a dark, Spotify-inspired music web player built with React and Vite. It 
 - YouTube IFrame Player API
 - SQLite through `better-sqlite3`
 - Tailwind CSS and Bootstrap Icons
-- Playwright
 
 ## Requirements
 
@@ -76,7 +74,6 @@ The frontend expects the backend at `http://localhost:3000`. Both services must 
 | `npm run build` | Create a production frontend build |
 | `npm run preview` | Preview the production frontend build |
 | `npm run lint` | Run ESLint |
-| `npx playwright test` | Run the Playwright end-to-end test suite |
 
 ## API
 
@@ -103,20 +100,17 @@ server/
   database/           SQLite connection and schema
   routes/             Express API routes
   services/           YouTube API integration and trending cache
-tests/
-  functioning/        Player, queue, search, and playlist behavior tests
-  navigation/         Navigation tests
 ```
 
-## Running end-to-end tests
+## CI/CD
 
-Start the backend and frontend in separate terminals, then run:
+GitHub Actions runs linting and the production build through
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
-```bash
-npx playwright test
-```
-
-The tests target `http://localhost:5173` and mock YouTube-backed API requests where appropriate. Playwright reports are written to `playwright-report/`.
+The Render blueprint in [`render.yaml`](./render.yaml) provisions the Express
+API and Vite frontend as separate services. To enable deploys after successful
+CI on `main`, create a Render deploy hook and add its URL as the
+`RENDER_DEPLOY_HOOK` repository secret. Add `YOUTUBE_API_KEY` to the `muer-api` Render service.
 
 ## Data and privacy
 

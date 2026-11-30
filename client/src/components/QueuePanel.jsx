@@ -1,82 +1,86 @@
-import React from 'react';
+import { useEffect } from 'react';
 import { useQueue } from '../playback/QueueContext';
-import { usePlayback } from '../playback/playBack';
 import { formatDuration } from '../search/resultFilter';
+import ChannelLink from './ChannelLink';
 
-const QueuePanel = () => {
-  const { queue, isQueueVisible, setQueue, removeFromQueue, playQueueItem } = useQueue();
-  const { currentTrack } = usePlayback();
+const QueuePanel = ({ onOpenChannel } = {}) => {
+  const { queue, isQueueVisible, toggleQueue, setQueue, removeFromQueue, playQueueItem } = useQueue();
+
+  useEffect(() => {
+    if (!isQueueVisible) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        toggleQueue();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isQueueVisible, toggleQueue]);
 
   if (!isQueueVisible) return null;
 
-  const handleClear = () => {
-    setQueue([]);
-  };
-
   return (
-    <div className="queue-panel">
+    <aside className="queue-panel" aria-label="Up Next queue">
       <div className="queue-header">
-        <h2 style={{ fontSize: '20px', fontWeight: 'bold', color: '#fff', margin: 0 }}>Up Next</h2>
-        <button onClick={handleClear} style={{ 
-          background: 'none', border: 'none', color: '#ff3b30', fontSize: '15px', cursor: 'pointer', padding: 0 
-        }}>
+        <h2 className="m-0 text-[20px] font-bold text-am-text">Up Next</h2>
+        <button
+          type="button"
+          onClick={() => setQueue([])}
+          className="cursor-pointer border-0 bg-transparent p-0 text-[14px] font-semibold text-am-text-secondary transition-colors hover:text-am-text"
+        >
           Clear
         </button>
       </div>
 
       <div className="queue-list">
         {queue.map((track, index) => (
-          <div 
-            key={`${track.id}-${index}`} 
+          <div
+            key={`${track.id}-${index}`}
+            role="button"
+            tabIndex={0}
             className="queue-item"
-            onClick={() => {
-              if (playQueueItem) {
-                playQueueItem(index);
+            onClick={() => playQueueItem?.(index)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                playQueueItem?.(index);
               }
             }}
           >
-              <div style={{ position: 'relative', display: 'flex' }} className="queue-item-art-wrapper">
-                <img src={track.thumbnailUrl} alt={track.title} className="queue-item-art" />
-                <button 
-                  className="queue-item-remove"
-                  onClick={(e) => {
-                    e.stopPropagation(); // prevent playing the track
-                    removeFromQueue(index);
-                  }}
-                  style={{
-                    position: 'absolute',
-                    top: '-6px',
-                    left: '-6px',
-                    width: '16px',
-                    height: '16px',
-                    backgroundColor: '#fff',
-                    color: '#000',
-                    border: 'none',
-                    borderRadius: '50%',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    padding: 0,
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.5)'
-                  }}
-                >
-                  <i className="bi bi-dash" style={{ fontSize: '16px', lineHeight: 1 }}></i>
-                </button>
-              </div>
-              <div className="queue-item-info">
-                <div className="queue-item-title">{track.title}</div>
-                <div className="queue-item-artist">{track.artist}</div>
-              </div>
-              {track.duration > 0 && (
-                <div style={{ marginLeft: 'auto', fontSize: '12px', color: 'rgba(255, 255, 255, 0.45)', paddingLeft: '8px', flexShrink: 0 }}>
-                  {formatDuration(track.duration)}
-                </div>
-              )}
+            <div className="queue-item-art-wrapper relative flex">
+              <img src={track.thumbnailUrl} alt={track.title} className="queue-item-art" />
+              <button
+                type="button"
+                className="queue-item-remove absolute -top-1.5 -left-1.5 h-4 w-4 cursor-pointer items-center justify-center rounded-full border-0 bg-zinc-900 p-0 text-white shadow-[0_2px_4px_rgba(0,0,0,0.25)]"
+                aria-label={`Remove ${track.title || 'song'} from queue`}
+                title="Remove from queue"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeFromQueue(index);
+                }}
+              >
+                <i className="bi bi-dash text-[16px] leading-none" aria-hidden="true" />
+              </button>
             </div>
-          )
-        )}
+            <div className="queue-item-info">
+              <div className="queue-item-title">{track.title}</div>
+              <ChannelLink
+                name={track.artist}
+                channelId={track.channelId}
+                trackId={track.id}
+                onOpenChannel={onOpenChannel}
+                className="queue-item-artist block"
+              />
+            </div>
+            {track.duration > 0 && (
+              <div className="ml-auto shrink-0 pl-2 text-[12px] text-am-text-secondary tabular-nums">
+                {formatDuration(track.duration)}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-    </div>
+    </aside>
   );
 };
 

@@ -1,5 +1,7 @@
 import { useLiked } from '../playback/LikedContext';
 import { useQueue } from '../playback/QueueContext';
+import ChannelLink from '../components/ChannelLink';
+import PageBackButton from '../components/PageBackButton';
 
 const formatDuration = (duration) => {
   const seconds = Number(duration);
@@ -7,37 +9,46 @@ const formatDuration = (duration) => {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 };
 
-const LikedSongsPage = () => {
+const LikedSongsPage = ({ onOpenChannel, onBack, canGoBack = true } = {}) => {
   const { likedSongs, toggleLike, removeLikedSong } = useLiked();
   const { addToQueue } = useQueue();
 
   return (
     <main className="main-content">
-      <header className="header">
+      <header className="header !justify-start gap-3.5">
+        <PageBackButton onBack={onBack} disabled={!canGoBack} />
         <h1>Liked Songs</h1>
       </header>
 
       <section aria-label="Liked songs">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', margin: '12px 0 28px' }}>
-          <div style={{ width: '112px', height: '112px', borderRadius: '8px', background: 'linear-gradient(145deg, #fa243c, #8a164d)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-            <i className="bi bi-heart-fill" style={{ color: '#fff', fontSize: '42px' }} />
+        <div className="mt-3 mb-7 flex items-center gap-[18px]">
+          <div className="grid h-28 w-28 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-zinc-800 to-zinc-600 shadow-sm">
+            <i className="bi bi-heart-fill text-[42px] text-white" aria-hidden="true" />
           </div>
           <div>
-            <div style={{ color: 'var(--am-text-secondary)', fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Playlist</div>
-            <h2 style={{ color: '#fff', fontSize: '30px', margin: '6px 0' }}>Liked Songs</h2>
-            <div style={{ color: 'var(--am-text-secondary)', fontSize: '14px' }}>{likedSongs.length} {likedSongs.length === 1 ? 'song' : 'songs'}</div>
+            <div className="text-[12px] font-semibold tracking-[0.08em] text-am-text-secondary uppercase">
+              Playlist
+            </div>
+            <h2 className="my-1.5 text-[30px] text-am-text">Liked Songs</h2>
+            <div className="text-[14px] text-am-text-secondary">
+              {likedSongs.length} {likedSongs.length === 1 ? 'song' : 'songs'}
+            </div>
           </div>
         </div>
 
         {likedSongs.length === 0 ? (
-          <div style={{ color: 'var(--am-text-secondary)', padding: '28px 0', textAlign: 'center' }}>
-            <i className="bi bi-heart" style={{ display: 'block', fontSize: '32px', marginBottom: '12px' }} />
+          <div className="py-7 text-center text-am-text-secondary">
+            <i className="bi bi-heart mb-3 block text-[32px]" aria-hidden="true" />
             Songs you like will show up here. Tap the heart on any song to add it.
           </div>
         ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '32px minmax(0, 1fr) auto', gap: '16px', padding: '0 12px 10px', color: 'var(--am-text-secondary)', fontSize: '12px', borderBottom: '1px solid var(--am-border)' }}>
-              <span>#</span><span>Title</span><span style={{ textAlign: 'right' }}><i className="bi bi-clock" /></span>
+            <div className="grid grid-cols-[32px_minmax(0,1fr)_auto] gap-4 border-b border-am-border px-3 pb-2.5 text-[12px] text-am-text-secondary">
+              <span>#</span>
+              <span>Title</span>
+              <span className="text-right">
+                <i className="bi bi-clock" aria-hidden="true" />
+              </span>
             </div>
             {likedSongs.map((song, index) => (
               <div
@@ -51,88 +62,68 @@ const LikedSongsPage = () => {
                     addToQueue(likedSongs, index);
                   }
                 }}
-                style={{ display: 'grid', gridTemplateColumns: '32px minmax(0, 1fr) auto', alignItems: 'center', gap: '16px', padding: '10px 12px', borderRadius: '6px', cursor: 'pointer' }}
-                onMouseEnter={(event) => { event.currentTarget.style.background = 'rgba(255,255,255,0.08)'; }}
-                onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; }}
+                className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-4 rounded-md px-3 py-2.5 transition-colors hover:bg-zinc-900/[0.05]"
               >
-                <span style={{ color: 'var(--am-text-secondary)', fontSize: '14px' }}>{index + 1}</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <span className="text-[14px] text-am-text-secondary">{index + 1}</span>
+                <span className="flex min-w-0 items-center gap-3">
                   {song.thumbnailUrl ? (
-                    <img src={song.thumbnailUrl} alt="" style={{ width: '72px', height: '40px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }} />
+                    <img
+                      src={song.thumbnailUrl}
+                      alt=""
+                      className="h-10 w-[72px] shrink-0 rounded object-cover"
+                    />
                   ) : (
-                    <span style={{ width: '72px', height: '40px', borderRadius: '4px', display: 'grid', placeItems: 'center', background: '#292929', flexShrink: 0 }}><i className="bi bi-music-note" /></span>
+                    <span className="grid h-10 w-[72px] shrink-0 place-items-center rounded bg-zinc-200 text-am-text-secondary">
+                      <i className="bi bi-music-note" aria-hidden="true" />
+                    </span>
                   )}
-                  <span style={{ minWidth: 0 }}>
-                    <span style={{ display: 'block', color: '#fff', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title || 'Unknown title'}</span>
-                    <span style={{ display: 'block', color: 'var(--am-text-secondary)', fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist || 'Unknown artist'}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-am-text">
+                      {song.title || 'Unknown title'}
+                    </span>
+                    <ChannelLink
+                      name={song.artist}
+                      channelId={song.channelId}
+                      trackId={song.id}
+                      onOpenChannel={onOpenChannel}
+                      className="block text-[13px] text-am-text-secondary"
+                    />
                   </span>
                 </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '14px', color: 'var(--am-text-secondary)', fontSize: '13px' }}>
-                  <button 
-                    type="button" 
-                    aria-label={`Liked ${song.title || 'song'}`} 
-                    title="Liked" 
-                    onClick={(event) => { 
-                      event.stopPropagation(); 
-                      toggleLike(song); 
-                    }} 
-                    style={{ 
-                      background: 'none', 
-                      border: 0, 
-                      color: 'var(--am-accent)', 
-                      cursor: 'pointer', 
-                      fontSize: '16px', 
-                      padding: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      transition: 'color 0.2s ease, transform 0.15s ease'
+                <span className="flex items-center gap-3.5 text-[13px] text-am-text-secondary">
+                  <button
+                    type="button"
+                    aria-label={`Liked ${song.title || 'song'}`}
+                    title="Liked"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleLike(song);
                     }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = 'scale(1.15)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.transform = 'scale(1)';
-                    }}
+                    className="flex cursor-pointer items-center border-0 bg-transparent p-1 text-[16px] text-am-accent transition-transform hover:scale-115"
                   >
-                    <i className="bi bi-heart-fill" />
+                    <i className="bi bi-heart-fill" aria-hidden="true" />
                   </button>
 
-                  <button 
-                    type="button" 
-                    aria-label={`Remove ${song.title || 'song'} from liked songs`} 
-                    title="Remove from liked songs" 
-                    onClick={(event) => { 
-                      event.stopPropagation(); 
+                  <button
+                    type="button"
+                    aria-label={`Remove ${song.title || 'song'} from liked songs`}
+                    title="Remove from liked songs"
+                    onClick={(event) => {
+                      event.stopPropagation();
                       if (removeLikedSong) {
                         removeLikedSong(song.id);
                       } else {
                         toggleLike(song);
                       }
-                    }} 
-                    style={{ 
-                      background: 'none', 
-                      border: 0, 
-                      color: 'var(--am-text-secondary)', 
-                      cursor: 'pointer', 
-                      fontSize: '15px', 
-                      padding: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      transition: 'color 0.2s ease, transform 0.15s ease'
                     }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = '#ff3b30';
-                      e.currentTarget.style.transform = 'scale(1.15)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = 'var(--am-text-secondary)';
-                      e.currentTarget.style.transform = 'scale(1)';
-                    }}
+                    className="flex cursor-pointer items-center border-0 bg-transparent p-1 text-[15px] text-am-text-secondary transition-all hover:scale-115 hover:text-am-danger"
                   >
-                    <i className="bi bi-trash" />
+                    <i className="bi bi-trash" aria-hidden="true" />
                   </button>
 
-                  <span style={{ minWidth: '36px', textAlign: 'right' }}>{formatDuration(song.duration)}</span>
+                  <span className="min-w-9 text-right tabular-nums">
+                    {formatDuration(song.duration)}
+                  </span>
                 </span>
               </div>
             ))}

@@ -3,6 +3,8 @@ import { useLiked } from '../playback/LikedContext';
 import { usePlayback } from '../playback/playBack';
 import { useQueue } from '../playback/QueueContext';
 import { formatDuration } from '../search/resultFilter';
+import { SeekBackward10Icon, SeekForward10Icon } from '../components/SeekIcons';
+import ChannelLink from '../components/ChannelLink';
 
 const formatTime = (time) => {
   const seconds = Number(time);
@@ -10,23 +12,7 @@ const formatTime = (time) => {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 };
 
-const SeekBackward10Icon = ({ size = 22 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-    <path d="M3 3v5h5" />
-    <text x="12" y="15.5" fontSize="8.5" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text>
-  </svg>
-);
-
-const SeekForward10Icon = ({ size = 22 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8" />
-    <path d="M21 3v5h-5" />
-    <text x="12" y="15.5" fontSize="8.5" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text>
-  </svg>
-);
-
-const CurrentSongPage = ({ onBack }) => {
+const CurrentSongPage = ({ onBack, onOpenChannel }) => {
   const [isClosing, setIsClosing] = useState(false);
   const closingTimeoutRef = useRef(null);
 
@@ -112,7 +98,14 @@ const CurrentSongPage = ({ onBack }) => {
             <div className="current-song-meta">
               <div className="current-song-title-block">
                 <h1>{currentTrack.title || 'Unknown title'}</h1>
-                <p>{currentTrack.artist || 'Unknown artist'}</p>
+                <p>
+                  <ChannelLink
+                    name={currentTrack.artist}
+                    channelId={currentTrack.channelId}
+                    trackId={currentTrack.id}
+                    onOpenChannel={onOpenChannel}
+                  />
+                </p>
               </div>
               <button
                 type="button"
@@ -139,26 +132,26 @@ const CurrentSongPage = ({ onBack }) => {
             </div>
 
             <div className="current-song-controls">
-              <button type="button" className={isShuffle ? 'active' : ''} onClick={toggleShuffle} aria-label="Toggle shuffle" title="Shuffle" style={{ fontSize: '24px' }}>
-                <i className="bi bi-shuffle" />
+              <button type="button" className={`${isShuffle ? 'active ' : ''}text-[24px]`} onClick={toggleShuffle} aria-label="Toggle shuffle" aria-pressed={isShuffle} title="Shuffle">
+                <i className="bi bi-shuffle" aria-hidden="true" />
               </button>
               <button type="button" onClick={() => seekTo(Math.max(0, (currentTime || 0) - 10))} aria-label="Seek 10 seconds backward" title="Seek 10 seconds backward">
                 <SeekBackward10Icon size={24} />
               </button>
-              <button type="button" onClick={previousTrack} aria-label="Previous track" title="Previous" style={{ fontSize: '26px' }}>
-                <i className="bi bi-rewind-fill" />
+              <button type="button" className="text-[26px]" onClick={previousTrack} aria-label="Previous track" title="Previous">
+                <i className="bi bi-rewind-fill" aria-hidden="true" />
               </button>
               <button type="button" className="current-song-play" onClick={togglePlayPause} aria-label={isPlaying ? 'Pause' : 'Play'} title={isPlaying ? 'Pause' : 'Play'}>
-                <i className={isPlaying ? 'bi bi-pause-fill' : 'bi bi-play-fill'} />
+                <i className={isPlaying ? 'bi bi-pause-fill' : 'bi bi-play-fill'} aria-hidden="true" />
               </button>
-              <button type="button" onClick={nextTrack} aria-label="Next track" title="Next" style={{ fontSize: '26px' }}>
-                <i className="bi bi-fast-forward-fill" />
+              <button type="button" className="text-[26px]" onClick={nextTrack} aria-label="Next track" title="Next">
+                <i className="bi bi-fast-forward-fill" aria-hidden="true" />
               </button>
               <button type="button" onClick={() => seekTo(Math.min(effectiveDuration || Infinity, (currentTime || 0) + 10))} aria-label="Seek 10 seconds forward" title="Seek 10 seconds forward">
                 <SeekForward10Icon size={24} />
               </button>
-              <button type="button" className={isRepeat ? 'active' : ''} onClick={toggleRepeat} aria-label="Toggle repeat" title="Repeat" style={{ fontSize: '24px' }}>
-                <i className="bi bi-repeat" />
+              <button type="button" className={`${isRepeat ? 'active ' : ''}text-[24px]`} onClick={toggleRepeat} aria-label="Toggle repeat" aria-pressed={isRepeat} title="Repeat">
+                <i className="bi bi-repeat" aria-hidden="true" />
               </button>
             </div>
           </section>
@@ -194,6 +187,7 @@ const CurrentSongPage = ({ onBack }) => {
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         playQueueItem(index);
                       }
                     }}
@@ -213,7 +207,13 @@ const CurrentSongPage = ({ onBack }) => {
                     </div>
                     <div className="current-song-queue-item-info">
                       <span className="current-song-queue-item-title">{track.title}</span>
-                      <span className="current-song-queue-item-artist">{track.artist}</span>
+                      <ChannelLink
+                        name={track.artist}
+                        channelId={track.channelId}
+                        trackId={track.id}
+                        onOpenChannel={onOpenChannel}
+                        className="current-song-queue-item-artist block"
+                      />
                     </div>
                     {track.duration > 0 && (
                       <span className="current-song-queue-item-duration">

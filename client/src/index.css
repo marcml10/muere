@@ -1,36 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --color-am-bg: #f3f3f5;
+  --color-am-sidebar: #ffffff;
+  --color-am-surface: #ffffff;
+  --color-am-surface-elevated: #ececf0;
+  --color-am-hover: #e5e5ea;
+  --color-am-text: #18181b;
+  --color-am-text-secondary: #686870;
+  --color-am-accent: #18181b;
+  --color-am-like: #18181b;
+  --color-am-danger: #52525b;
+  --color-am-border: rgba(24, 24, 27, 0.1);
+  --font-display: "Montserrat Variable", Montserrat, sans-serif;
+  --font-sans: "Montserrat Variable", Montserrat, sans-serif;
+}
+
 :root {
-  --am-bg: #181818;
-  --am-sidebar: #1F1F1F;
-  --am-text: #ffffff;
-  --am-text-secondary: #a1a1a6;
-  --am-accent: #fa243c;
-  --am-border: #333333;
-  --am-player-bg: rgba(31, 31, 31, 0.85);
-  --am-hover: #2c2c2e;
-  --font-display: "Inter Variable", Inter, sans-serif;
-  --font-text: "Inter Variable", Inter, sans-serif;
+  --am-bg: #f3f3f5;
+  --am-sidebar: #ffffff;
+  --am-surface: #ffffff;
+  --am-surface-elevated: #ececf0;
+  --am-text: #18181b;
+  --am-text-secondary: #686870;
+  --am-accent: #18181b;
+  --am-like: #18181b;
+  --am-danger: #52525b;
+  --am-border: rgba(24, 24, 27, 0.1);
+  --am-player-bg: rgba(255, 255, 255, 0.88);
+  --am-hover: #e5e5ea;
+  --font-display: "Montserrat Variable", Montserrat, sans-serif;
+  --font-text: "Montserrat Variable", Montserrat, sans-serif;
 }
 
-body {
-  margin: 0;
-  font-family: var(--font-text);
-  color: var(--am-text);
-  background-color: var(--am-bg);
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  body {
+    margin: 0;
+    font-family: var(--font-text);
+    color: var(--am-text);
+    background-color: var(--am-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea, select {
+    font-family: inherit;
+  }
+
+  h1, h2, h3, .header h1, .top-picks h2 {
+    font-family: var(--font-display);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 2px solid rgba(24, 24, 27, 0.55);
+    outline-offset: 2px;
+  }
 }
 
-button, input, textarea, select {
-  font-family: inherit;
-}
-
-h1, h2, h3, .header h1, .top-picks h2 {
-  font-family: var(--font-display);
-}
-
-/* Scrollbar: moving bar alone in light visible grey, track transparent */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+/* Scrollbar: tracker thumb alone, transparent track, no arrow buttons */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(24, 24, 27, 0.22) transparent;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -38,17 +75,26 @@ h1, h2, h3, .header h1, .top-picks h2 {
   height: 8px;
 }
 
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start:decrement,
+::-webkit-scrollbar-button:end:increment {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.35); /* light visible grey */
+  background-color: rgba(24, 24, 27, 0.22);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.5);
+  background-color: rgba(24, 24, 27, 0.36);
 }
 
 ::-webkit-scrollbar-corner {

@@ -1,8 +1,29 @@
-import React, { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { filterAndSortByViews } from './resultFilter';
+import { API_BASE_URL, apiFetch } from '../lib/api';
+import { useAuth } from '../playback/AuthContext';
+import {
+  addRecentSearch,
+  clearRecentSearchesLocal,
+  mergeRecentSearches,
+  readRecentSearches,
+  removeRecentSearchLocal,
+  subscribeRecentSearches,
+} from './recentSearchStorage';
 
-const SearchBar = ({ onSearchResults, onLoadingChange }) => {
-  const [searchQuery, setSearchQuery] = useState(() => {
+const SUGGEST_DEBOUNCE_MS = 300;
+const MIN_SUGGEST_CHARS = 2;
+const MAX_TOTAL_SUGGESTIONS = 10;
+
+const SearchBar = ({
+  query: controlledQuery,
+  onQueryChange,
+  onSearchResults,
+  onLoadingChange,
+  onSearchSubmit,
+}) => {
+  const { isAuthenticated, user } = useAuth();
+  const [internalQuery, setInternalQuery] = useState(() => {
     try {
       return localStorage.getItem('muer_last_search_query') || '';
     } catch {
@@ -10,36 +31,209 @@ const SearchBar = ({ onSearchResults, onLoadingChange }) => {
     }
   });
   const [loading, setLoading] = useState(false);
+  const [recentSearches, setRecentSearches] = useState(readRecentSearches);
+  const [mbSuggestions, setMbSuggestions] = useState([]);
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
 
-  const handleSearch = async (e) => {
-    e.preventDefault(); // Prevent page reload
-    if (!searchQuery.trim()) return;
+  const containerRef = useRef(null);
+  const debounceTimerRef = useRef(null);
+  const suggestAbortRef = useRef(null);
+  const shouldSuggestRef = useRef(false);
+
+  const searchQuery = controlledQuery !== undefined ? controlledQuery : internalQuery;
+  const setSearchQuery = (value) => {
+    if (onQueryChange) {
+      onQueryChange(value);
+    } else {
+      setInternalQuery(value);
+    }
+  };
+
+  useEffect(() => subscribeRecentSearches(setRecentSearches), []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return undefined;
+    let active = true;
+    apiFetch('/api/recent-searches')
+      .then((data) => {
+        if (!active || !Array.isArray(data?.searches)) return;
+        mergeRecentSearches(data.searches);
+      })
+      .catch((err) => {
+        console.warn('[SearchBar] Failed loading recent searches:', err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id]);
+
+  const cancelPendingSuggest = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (suggestAbortRef.current) {
+      suggestAbortRef.current.abort();
+      suggestAbortRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setIsDropdownOpen(false);
+        setActiveIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldSuggestRef.current) return undefined;
+
+    const trimmed = searchQuery.trim();
+    cancelPendingSuggest();
+
+    if (trimmed.length < MIN_SUGGEST_CHARS) {
+      return undefined;
+    }
+
+    debounceTimerRef.current = setTimeout(async () => {
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
+      setIsSuggesting(true);
+
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/suggest?q=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) {
+          throw new Error(`Suggest failed: ${response.status}`);
+        }
+        const data = await response.json();
+        const items = Array.isArray(data?.suggestions)
+          ? data.suggestions.slice(0, MAX_TOTAL_SUGGESTIONS)
+          : [];
+        setMbSuggestions(items);
+        setIsDropdownOpen(true);
+        setActiveIndex(-1);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          console.warn('[SearchBar] MusicBrainz suggestion fetch error:', err.message);
+          setMbSuggestions([]);
+        }
+      } finally {
+        if (suggestAbortRef.current === controller) {
+          setIsSuggesting(false);
+        }
+      }
+    }, SUGGEST_DEBOUNCE_MS);
+
+    return () => {
+      cancelPendingSuggest();
+    };
+  }, [searchQuery]);
+
+  const combinedSuggestions = useMemo(() => {
+    const trimmed = searchQuery.trim().toLowerCase();
+    const matchingRecent = (
+      trimmed.length < MIN_SUGGEST_CHARS
+        ? recentSearches
+        : recentSearches.filter((item) => item.query.toLowerCase().includes(trimmed))
+    )
+      .slice(0, MAX_TOTAL_SUGGESTIONS)
+      .map((item) => ({
+        id: `recent-${item.query.toLowerCase()}`,
+        title: item.query,
+        artist: 'Recent search',
+        query: item.query,
+        source: 'recent',
+      }));
+
+    if (trimmed.length < MIN_SUGGEST_CHARS) {
+      return matchingRecent;
+    }
+
+    const seenKeys = new Set(matchingRecent.map((item) => item.query.toLowerCase()));
+    const combined = [...matchingRecent];
+
+    for (const item of mbSuggestions) {
+      const displayKey = (
+        item.artist && item.artist !== 'Unknown artist'
+          ? `${item.title} - ${item.artist}`
+          : item.title
+      ).toLowerCase();
+      const rawKey = String(item.query || item.title || '').toLowerCase();
+      if (seenKeys.has(displayKey) || seenKeys.has(rawKey)) continue;
+      seenKeys.add(displayKey);
+      combined.push({ ...item, source: 'musicbrainz' });
+      if (combined.length >= MAX_TOTAL_SUGGESTIONS) break;
+    }
+
+    return combined;
+  }, [searchQuery, recentSearches, mbSuggestions]);
+
+  const executeYouTubeSearch = async (searchPayload) => {
+    const meta =
+      typeof searchPayload === 'object' && searchPayload !== null
+        ? searchPayload
+        : { query: searchPayload };
+    const trimmed = String(meta.query || '').trim();
+    if (!trimmed) return;
+
+    const displayLabel =
+      meta.title && meta.artist && meta.artist !== 'Unknown artist'
+        ? `${meta.title} - ${meta.artist}`
+        : trimmed;
+    addRecentSearch(displayLabel);
+
+    shouldSuggestRef.current = false;
+    cancelPendingSuggest();
+    setIsDropdownOpen(false);
+    setActiveIndex(-1);
+    setIsSuggesting(false);
+
+    if (onSearchSubmit) {
+      await onSearchSubmit(meta);
+      return;
+    }
 
     try {
-      localStorage.setItem('muer_last_search_query', searchQuery.trim());
+      localStorage.setItem('muer_last_search_query', displayLabel);
     } catch (error) {
       console.error('Failed to save search query:', error);
     }
 
+    const params = new URLSearchParams({ q: trimmed });
+    if (meta.title) params.set('title', meta.title);
+    if (meta.artist && meta.artist !== 'Unknown artist') params.set('artist', meta.artist);
+    if (meta.durationMs > 0) params.set('durationMs', String(meta.durationMs));
+
     try {
       setLoading(true);
       if (onLoadingChange) onLoadingChange(true);
-      console.log('Initiating search for:', searchQuery);
-      // Hardcoded absolute URL to our backend
-      const response = await fetch(`http://localhost:3000/api/search?q=${encodeURIComponent(searchQuery)}`);
-      
+      const response = await fetch(`${API_BASE_URL}/api/search?${params}`, {
+        credentials: 'include',
+      });
+
+      if (response.status === 404) {
+        if (onSearchResults) {
+          onSearchResults({ tracks: [], channel: null, isChannelSearch: false });
+        }
+        return;
+      }
+
       if (!response.ok) {
         throw new Error('Network response was not ok');
       }
-      
+
       const rawData = await response.json();
-      console.log('[SearchBar] Raw results received:', rawData);
-      
-      // Feed results to resultFilter.jsx to sort by high view count in descending order
-      const filteredData = filterAndSortByViews(rawData, searchQuery);
-      console.log('[resultFilter] Filtered/sorted results:', filteredData);
-      
-      // Give the filtered results back to SearchPage
+      const filteredData = filterAndSortByViews(rawData, trimmed);
+
       if (onSearchResults) {
         onSearchResults(filteredData);
       }
@@ -51,8 +245,65 @@ const SearchBar = ({ onSearchResults, onLoadingChange }) => {
     }
   };
 
+  const handleSelectSuggestion = (item) => {
+    if (item.source === 'recent') {
+      shouldSuggestRef.current = false;
+      setSearchQuery(item.query);
+      setMbSuggestions([]);
+      void executeYouTubeSearch({ query: item.query });
+      return;
+    }
+
+    const displayValue =
+      item.artist && item.artist !== 'Unknown artist'
+        ? `${item.title} - ${item.artist}`
+        : item.title;
+    shouldSuggestRef.current = false;
+    setSearchQuery(displayValue);
+    setMbSuggestions([]);
+    void executeYouTubeSearch({
+      query: item.query || displayValue,
+      title: item.title,
+      artist: item.artist,
+      durationMs: item.durationMs || 0,
+    });
+  };
+
+  const handleRemoveRecent = (e, queryToRemove) => {
+    e.stopPropagation();
+    removeRecentSearchLocal(queryToRemove);
+    if (isAuthenticated) {
+      apiFetch(`/api/recent-searches?q=${encodeURIComponent(queryToRemove)}`, {
+        method: 'DELETE',
+      }).catch((err) => console.warn('[SearchBar] Failed deleting recent search:', err.message));
+    }
+  };
+
+  const handleClearAllRecent = () => {
+    clearRecentSearchesLocal();
+    if (isAuthenticated) {
+      apiFetch('/api/recent-searches', { method: 'DELETE' }).catch((err) =>
+        console.warn('[SearchBar] Failed clearing recent searches:', err.message)
+      );
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (isDropdownOpen && activeIndex >= 0 && combinedSuggestions[activeIndex]) {
+      handleSelectSuggestion(combinedSuggestions[activeIndex]);
+      return;
+    }
+    void executeYouTubeSearch(searchQuery);
+  };
+
   const clearSearch = () => {
+    shouldSuggestRef.current = false;
+    cancelPendingSuggest();
     setSearchQuery('');
+    setMbSuggestions([]);
+    setActiveIndex(-1);
+    setIsSuggesting(false);
     try {
       localStorage.removeItem('muer_last_search_query');
       localStorage.removeItem('muer_last_search_results');
@@ -66,64 +317,167 @@ const SearchBar = ({ onSearchResults, onLoadingChange }) => {
     }
   };
 
+  const handleInputChange = (e) => {
+    const nextValue = e.target.value;
+    shouldSuggestRef.current = true;
+    setSearchQuery(nextValue);
+    setIsDropdownOpen(true);
+    if (nextValue.trim().length < MIN_SUGGEST_CHARS) {
+      setMbSuggestions([]);
+      setIsSuggesting(false);
+      setActiveIndex(-1);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (!isDropdownOpen || combinedSuggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % combinedSuggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? combinedSuggestions.length - 1 : prev - 1));
+    } else if (e.key === 'Escape') {
+      setIsDropdownOpen(false);
+      setActiveIndex(-1);
+    }
+  };
+
+  const showRecentHeader =
+    searchQuery.trim().length < MIN_SUGGEST_CHARS && combinedSuggestions.length > 0;
+  const shouldRenderDropdown = isDropdownOpen && combinedSuggestions.length > 0;
+
   return (
-    <form className="search-bar" onSubmit={handleSearch} style={{ position: 'relative', width: '100%', marginBottom: '0' }}>
-      <span style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(calc(-50% + 1px))', color: 'var(--am-text-secondary)', fontSize: '15px', pointerEvents: 'none' }}>
-        <i className="bi bi-search"></i>
-      </span>
-      <input 
-        type="text" 
-        placeholder="Search" 
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className="search-input"
-        style={{ paddingRight: (searchQuery || loading) ? '40px' : '20px' }}
-      />
-      {loading ? (
-        <span 
-          style={{ 
-            position: 'absolute', 
-            right: '16px', 
-            top: '50%', 
-            transform: 'translateY(-50%)', 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center',
-            pointerEvents: 'none'
-          }}
+    <div ref={containerRef} className="relative w-full">
+      <form className="search-bar relative mb-0 w-full" onSubmit={handleSubmit}>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-5 -translate-y-[calc(50%-1px)] text-[15px] text-am-text-secondary"
         >
-          <div 
-            style={{ 
-              width: '16px', 
-              height: '16px', 
-              border: '2px solid rgba(255, 255, 255, 0.2)', 
-              borderTopColor: '#fff', 
-              borderRadius: '50%', 
-              animation: 'spin 0.8s linear infinite' 
-            }} 
-          />
+          <i className="bi bi-search" />
         </span>
-      ) : searchQuery && (
-        <span 
-          onClick={clearSearch}
-          style={{ 
-            position: 'absolute', 
-            right: '15px', 
-            top: '50%', 
-            transform: 'translateY(-50%)', 
-            color: 'var(--am-text-secondary)', 
-            fontSize: '14px', 
-            cursor: 'pointer', 
-            padding: '4px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: 0.7
-          }}>
-          <i className="bi bi-x-circle-fill"></i>
-        </span>
+        <input
+          type="text"
+          role="combobox"
+          aria-label="Search songs and artists"
+          aria-expanded={shouldRenderDropdown}
+          aria-autocomplete="list"
+          aria-controls="musicbrainz-suggestions"
+          placeholder="Search"
+          value={searchQuery}
+          onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
+          onFocus={() => {
+            if (combinedSuggestions.length > 0) setIsDropdownOpen(true);
+          }}
+          className={`search-input ${searchQuery || loading || isSuggesting ? '!pr-10' : '!pr-5'}`}
+        />
+        {loading || isSuggesting ? (
+          <span
+            aria-label="Searching"
+            className="pointer-events-none absolute top-1/2 right-4 flex -translate-y-1/2 items-center justify-center"
+          >
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-900/20 border-t-zinc-900" />
+          </span>
+        ) : (
+          searchQuery && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={clearSearch}
+              className="absolute top-1/2 right-3.5 flex -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-1 text-[14px] text-am-text-secondary opacity-70 transition-opacity hover:opacity-100"
+            >
+              <i className="bi bi-x-circle-fill" aria-hidden="true" />
+            </button>
+          )
+        )}
+      </form>
+
+      {shouldRenderDropdown && (
+        <div className="absolute top-[calc(100%+8px)] right-0 left-0 z-80 overflow-hidden rounded-2xl border border-zinc-900/10 bg-white/95 p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-2xl">
+          {showRecentHeader && (
+            <div className="flex items-center justify-between px-3 pt-1 pb-1.5">
+              <span className="text-[11px] font-semibold tracking-wider text-am-text-secondary uppercase">
+                Recent searches
+              </span>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleClearAllRecent}
+                className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-medium text-am-text-secondary hover:text-am-text"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
+          <ul
+            id="musicbrainz-suggestions"
+            role="listbox"
+            aria-label="Song suggestions"
+            className="m-0 max-h-[380px] list-none overflow-y-auto p-0"
+          >
+            {combinedSuggestions.map((item, idx) => {
+              const isHighlighted = idx === activeIndex;
+              const isRecent = item.source === 'recent';
+              return (
+                <li
+                  key={item.id || `${item.title}-${idx}`}
+                  role="option"
+                  aria-selected={isHighlighted}
+                  className="flex items-center gap-1"
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelectSuggestion(item)}
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-0 px-3 py-2 text-left transition-colors ${
+                      isHighlighted ? 'bg-zinc-900/[0.09]' : 'bg-transparent hover:bg-zinc-900/[0.05]'
+                    }`}
+                  >
+                    <i
+                      className={`bi ${
+                        isRecent
+                          ? 'bi-clock-history text-am-text-secondary'
+                          : 'bi-music-note-beamed text-am-text'
+                      } shrink-0 text-[14px]`}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-am-text">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-[12px] text-am-text-secondary">
+                        {item.artist}
+                      </span>
+                    </span>
+                    {!isRecent && (
+                      <i
+                        className="bi bi-arrow-up-left shrink-0 text-[12px] text-zinc-400"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                  {isRecent && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.title} from recent searches`}
+                      title="Remove"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => handleRemoveRecent(e, item.query)}
+                      className="mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[13px] text-am-text-secondary transition-colors hover:bg-zinc-900/[0.08] hover:text-am-text"
+                    >
+                      <i className="bi bi-x" aria-hidden="true" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
-    </form>
+    </div>
   );
 };
 

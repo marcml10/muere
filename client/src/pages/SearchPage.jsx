@@ -1,53 +1,132 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueue } from '../playback/QueueContext';
 import { useLiked } from '../playback/LikedContext';
 import { usePlayback } from '../playback/playBack';
+import { usePlaylists } from '../playback/PlaylistsContext';
 import SearchBar from '../search/SearchBar';
-import { formatViewCount, formatDuration, formatSubscriberCount } from '../search/resultFilter';
+import { addRecentSearch } from '../search/recentSearchStorage';
+import {
+  filterAndSortByViews,
+  formatViewCount,
+  formatDuration,
+  formatSubscriberCount,
+} from '../search/resultFilter';
+import { API_BASE_URL } from '../lib/api';
+import ArtistChannelPanel from '../components/ArtistChannelPanel';
+import PageBackButton from '../components/PageBackButton';
+import TrackActionMenu from '../components/TrackActionMenu';
+import ChannelLink from '../components/ChannelLink';
 
-const SearchPage = () => {
+const optimizeCloudinaryUrl = (url) =>
+  url ? url.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_fill,w_640,h_400/') : null;
+
+const BROWSE_CATEGORIES = [
+  { name: 'Pop', query: 'pop hits music', color: '#3f3f46', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062515/pop.jpg' },
+  { name: 'Hip-Hop', query: 'hip hop music', color: '#27272a', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062506/hip-hop.jpg' },
+  { name: 'Rock', query: 'rock music', color: '#18181b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062522/rock.jpg' },
+  { name: 'Metal', query: 'heavy metal music', color: '#27272a', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062471/metal.jpg' },
+  { name: 'Blues', query: 'blues music', color: '#52525b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062470/blues.jpg' },
+  { name: 'R&B', query: 'r&b soul music', color: '#3f3f46', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062521/R_B.jpg' },
+  { name: 'Jazz', query: 'jazz music', color: '#52525b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062511/jazz.jpg' },
+  { name: 'Electronic', query: 'electronic music', color: '#3f3f46', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062512/electronic.jpg' },
+  { name: 'Dance', query: 'dance edm music', color: '#27272a', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062505/dance.jpg' },
+  { name: 'Classical', query: 'classical music', color: '#52525b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062516/classical.jpg' },
+  { name: 'Country', query: 'country music', color: '#686870', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062511/country.jpg' },
+  { name: 'Latin', query: 'latin music', color: '#3f3f46', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062512/latin.jpg' },
+  { name: 'K-Pop', query: 'k-pop music', color: '#52525b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062515/k-pop.jpg' },
+  { name: 'Acoustic', query: 'acoustic songs', color: '#686870', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062496/acoustic.jpg' },
+  { name: 'Chill', query: 'chill music', color: '#52525b', image: 'https://res.cloudinary.com/vhs1kfv7/image/upload/v1796062503/chill.jpg' },
+  { name: 'Alternative', query: 'alternative indie music', color: '#3f3f46', image: null },
+  { name: 'Focus', query: 'lofi focus music', color: '#27272a', image: null },
+  { name: 'Decades', query: '80s 90s hits music', color: '#52525b', image: null },
+  { name: 'Fitness', query: 'workout music', color: '#18181b', image: null },
+  { name: 'Spatial Audio', query: 'spatial audio music', color: '#3f3f46', image: null },
+];
+
+const SearchPage = ({
+  selectedArtist: controlledArtist,
+  artistTab,
+  selectedArtistPlaylist,
+  onSelectArtist,
+  onBackFromArtist,
+  onChangeArtistTab,
+  onSelectArtistPlaylist,
+  onBackFromArtistPlaylist,
+  onOpenChannel,
+  initialSearch,
+  onConsumeInitialSearch,
+  onBack,
+  canGoBack = true,
+} = {}) => {
   const { addToQueue, toggleSongInQueue, isQueued } = useQueue();
   const { isLiked, toggleLike } = useLiked();
   const { startSleepTimer } = usePlayback();
   const [savedSearch] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('muer_last_search_results') || 'null');
-      return saved && Array.isArray(saved.tracks) ? saved : null;
+      return saved && Array.isArray(saved.tracks)
+        ? { ...saved, tracks: saved.tracks.filter((item) => item && item.id) }
+        : null;
     } catch {
       return null;
     }
   });
-  const [searchResults, setSearchResults] = useState(() => savedSearch?.tracks || null);
-  const [artistChannel, setArtistChannel] = useState(() => savedSearch?.channel || null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState(null);
-  const [openSubmenu, setOpenSubmenu] = useState(null);
-  const [songInfo, setSongInfo] = useState(null);
-  const [playlistFolders, setPlaylistFolders] = useState(() => {
+  const [searchQuery, setSearchQuery] = useState(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem('muer_playlist_folders') || '[]');
-      return Array.isArray(stored) ? stored : [];
+      return localStorage.getItem('muer_last_search_query') || '';
     } catch {
-      return [];
+      return '';
     }
   });
+  const [searchResults, setSearchResults] = useState(() => savedSearch?.tracks || null);
+  const [artistChannel, setArtistChannel] = useState(() => savedSearch?.channel || null);
+  const [isChannelSearch, setIsChannelSearch] = useState(() => Boolean(savedSearch?.isChannelSearch));
+  const [isLoading, setIsLoading] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [internalArtist, setInternalArtist] = useState(null);
+  const selectedArtist = controlledArtist !== undefined ? controlledArtist : internalArtist;
+  const setSelectedArtist = onSelectArtist || setInternalArtist;
+  const openChannel =
+    onOpenChannel ||
+    ((target) =>
+      setSelectedArtist({
+        id: target.channelId || null,
+        name: target.name,
+        trackId: target.trackId || null,
+      }));
+  const [failedImageKeys, setFailedImageKeys] = useState({});
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [songInfo, setSongInfo] = useState(null);
+  const { folders: playlistFolders, addSongToFolder } = usePlaylists();
+
+  useEffect(() => {
+    const handleDocumentClick = () => setOpenMenuId(null);
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpenMenuId(null);
+        setSongInfo(null);
+      }
+    };
+    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const addSongToPlaylist = (folderId, song) => {
-    const updatedFolders = playlistFolders.map((folder) => {
-      if (folder.id !== folderId) return folder;
-      const songs = Array.isArray(folder.songs) ? folder.songs : [];
-      return songs.some((entry) => entry.id === song.id) ? folder : { ...folder, songs: [...songs, song] };
-    });
-    setPlaylistFolders(updatedFolders);
-    localStorage.setItem('muer_playlist_folders', JSON.stringify(updatedFolders));
+    addSongToFolder(folderId, song);
     setOpenMenuId(null);
-    setOpenSubmenu(null);
   };
 
-  const handleSearchResults = (data) => {
+  const handleSearchResults = useCallback((data) => {
+    setSearchError(null);
+    setSelectedArtist(null);
     if (!data) {
       setSearchResults(null);
       setArtistChannel(null);
+      setIsChannelSearch(false);
       try {
         localStorage.removeItem('muer_last_search_results');
       } catch (error) {
@@ -56,501 +135,556 @@ const SearchPage = () => {
       return;
     }
     if (Array.isArray(data)) {
-      setSearchResults(data);
+      const cleanTracks = data.filter((item) => item && item.id);
+      setSearchResults(cleanTracks);
       setArtistChannel(null);
+      setIsChannelSearch(false);
       try {
-        localStorage.setItem('muer_last_search_results', JSON.stringify({ tracks: data, channel: null }));
+        localStorage.setItem(
+          'muer_last_search_results',
+          JSON.stringify({ tracks: cleanTracks, channel: null, isChannelSearch: false })
+        );
       } catch (error) {
         console.error('Failed to save search results:', error);
       }
     } else if (typeof data === 'object') {
-      const tracks = Array.isArray(data.tracks) ? data.tracks : (Array.isArray(data.results) ? data.results : []);
+      const rawTracks = Array.isArray(data.tracks)
+        ? data.tracks
+        : Array.isArray(data.results)
+          ? data.results
+          : [];
+      const tracks = rawTracks.filter((item) => item && item.id);
+      const channelSearch = Boolean(data.isChannelSearch);
       setSearchResults(tracks);
       setArtistChannel(data.channel || null);
+      setIsChannelSearch(channelSearch);
       try {
-        localStorage.setItem('muer_last_search_results', JSON.stringify({ tracks, channel: data.channel || null }));
+        localStorage.setItem(
+          'muer_last_search_results',
+          JSON.stringify({ tracks, channel: data.channel || null, isChannelSearch: channelSearch })
+        );
       } catch (error) {
         console.error('Failed to save search results:', error);
       }
+    }
+  }, [setSelectedArtist]);
+
+  const clearToCategories = useCallback(() => {
+    setSearchQuery('');
+    setSearchError(null);
+    handleSearchResults(null);
+    try {
+      localStorage.removeItem('muer_last_search_query');
+    } catch (error) {
+      console.error('Failed to clear search query:', error);
+    }
+  }, [handleSearchResults]);
+
+  const runSearch = useCallback(
+    async (searchInput) => {
+      const meta =
+        typeof searchInput === 'object' && searchInput !== null
+          ? searchInput
+          : { query: searchInput };
+      const trimmed = String(meta.query || '').trim();
+      if (!trimmed) return;
+
+      const displayQuery =
+        meta.title && meta.artist && meta.artist !== 'Unknown artist'
+          ? `${meta.title} - ${meta.artist}`
+          : trimmed;
+      addRecentSearch(displayQuery);
+      setSearchQuery(displayQuery);
+      setSearchError(null);
+      try {
+        localStorage.setItem('muer_last_search_query', displayQuery);
+      } catch (error) {
+        console.error('Failed to save search query:', error);
+      }
+
+      const params = new URLSearchParams({ q: trimmed });
+      if (meta.title) params.set('title', meta.title);
+      if (meta.artist && meta.artist !== 'Unknown artist') params.set('artist', meta.artist);
+      if (meta.durationMs > 0) params.set('durationMs', String(meta.durationMs));
+
+      try {
+        setIsLoading(true);
+        const response = await fetch(`${API_BASE_URL}/api/search?${params}`, {
+          credentials: 'include',
+        });
+        if (response.status === 404) {
+          handleSearchResults({ tracks: [], channel: null, isChannelSearch: false });
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`Search failed (${response.status})`);
+        }
+        const rawData = await response.json();
+        const filteredData = filterAndSortByViews(rawData, trimmed);
+        handleSearchResults(filteredData);
+      } catch (error) {
+        console.error('Error fetching search results:', error);
+        setSearchError(error.message || 'Failed to perform search');
+        handleSearchResults({ tracks: [], channel: null, isChannelSearch: false });
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [handleSearchResults]
+  );
+
+  const consumedSearchIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!initialSearch?.id || !initialSearch?.query) return;
+    if (consumedSearchIdRef.current === initialSearch.id) return;
+    consumedSearchIdRef.current = initialSearch.id;
+    Promise.resolve().then(() => {
+      runSearch(initialSearch.query);
+      onConsumeInitialSearch?.();
+    });
+  }, [initialSearch, onConsumeInitialSearch, runSearch]);
+
+  const handleActivate = (index) => (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      addToQueue(searchResults, index);
     }
   };
 
   return (
     <main className="main-content">
-      <header className="header" style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        width: '100%', 
-        marginBottom: '40px'
-      }}>
-        <div style={{ 
-          flex: 1, 
-          maxWidth: '720px', 
-          width: '100%', 
-          transition: 'max-width 0.3s ease', 
-          margin: '0 auto' 
-        }}>
-          <SearchBar onSearchResults={handleSearchResults} onLoadingChange={setIsLoading} />
+      <header className="header mb-10 flex w-full items-center gap-3">
+        <PageBackButton onBack={onBack} disabled={!canGoBack} compact />
+        <div className="mx-auto w-full max-w-[720px] flex-1 transition-[max-width] duration-300">
+          <SearchBar
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            onSearchResults={handleSearchResults}
+            onLoadingChange={setIsLoading}
+            onSearchSubmit={runSearch}
+          />
         </div>
+        <div className="hidden w-10 shrink-0 sm:block" aria-hidden="true" />
       </header>
-      
+
       <section className="top-picks">
         {isLoading ? (
-          <div style={{ 
-            display: 'flex', 
-            flexDirection: 'column', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            minHeight: '360px', 
-            gap: '18px' 
-          }}>
-            <div 
-              style={{ 
-                width: '42px', 
-                height: '42px', 
-                border: '3px solid rgba(255, 255, 255, 0.15)', 
-                borderTopColor: '#fff', 
-                borderRadius: '50%', 
-                animation: 'spin 0.8s linear infinite' 
-              }} 
-            />
-            <span style={{ color: 'var(--am-text-secondary)', fontSize: '15px', letterSpacing: '0.2px' }}>
-              Searching...
-            </span>
+          <div className="flex min-h-[360px] flex-col items-center justify-center gap-[18px]">
+            <div className="h-[42px] w-[42px] animate-spin rounded-full border-[3px] border-zinc-900/15 border-t-zinc-900" />
+            <span className="text-[15px] tracking-[0.2px] text-am-text-secondary">Searching...</span>
           </div>
         ) : (
           <>
-            {!searchResults && (
-              <h2 style={{ textAlign: 'left', marginBottom: '30px' }}>
-                Browse Categories
-              </h2>
+            {!searchResults && !selectedArtist && (
+              <h2 className="mb-[30px] text-left">Browse Categories</h2>
             )}
-            
-            <div className={searchResults ? "" : "category-grid"}>
-          {searchResults && searchResults.length > 0 ? (
-            <div className="spotify-search-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 380px) minmax(0, 1fr)', gap: '32px', width: '100%', alignItems: 'flex-start' }}>
-              {/* Left Column: Top Result & Artist */}
-              <div style={{ width: '100%', minWidth: 0, position: 'sticky', top: '20px' }}>
-                <h2 style={{ fontSize: '22px', fontWeight: 'bold', marginBottom: '16px', color: '#fff', textAlign: 'left', borderBottom: 'none', paddingBottom: 0 }}>Top result</h2>
-                <div 
-                  style={{ 
-                    backgroundColor: '#1F1F1F', 
-                    borderRadius: '8px', 
-                    padding: '20px', 
-                    cursor: 'pointer',
-                    transition: 'background-color 0.2s',
-                    position: 'relative'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#282828';
-                    const playBtn = e.currentTarget.querySelector('.top-result-play');
-                    if (playBtn) playBtn.style.opacity = '1';
-                    if (playBtn) playBtn.style.transform = 'translateY(0)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#1F1F1F';
-                    const playBtn = e.currentTarget.querySelector('.top-result-play');
-                    if (playBtn) playBtn.style.opacity = '0';
-                    if (playBtn) playBtn.style.transform = 'translateY(8px)';
-                  }}
-                  onClick={() => addToQueue(searchResults, 0)}
+
+            {selectedArtist && (!searchResults || searchResults.length === 0) ? (
+              <ArtistChannelPanel
+                artistChannel={selectedArtist}
+                activeTab={artistTab}
+                selectedPlaylistMeta={selectedArtistPlaylist}
+                onChangeTab={onChangeArtistTab}
+                onSelectPlaylist={onSelectArtistPlaylist}
+                onBackFromPlaylist={onBackFromArtistPlaylist}
+                onBack={onBackFromArtist || (() => setSelectedArtist(null))}
+                onShowInfo={setSongInfo}
+                onOpenChannel={openChannel}
+              />
+            ) : searchResults && searchResults.length === 0 ? (
+              <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-am-border bg-am-surface/80 px-6 py-12 text-center">
+                <i className="bi bi-search mb-3 text-[34px] text-am-text-secondary" aria-hidden="true" />
+                <h2 className="m-0 mb-1.5 border-b-0 pb-0 text-[20px] font-semibold text-am-text">
+                  {searchError ? 'Search unavailable' : 'No results found'}
+                </h2>
+                <p className="m-0 mb-5 max-w-md text-[14px] text-am-text-secondary">
+                  {searchError
+                    ? searchError
+                    : `No matching songs were found${searchQuery ? ` for "${searchQuery}"` : ''}.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={clearToCategories}
+                  className="cursor-pointer rounded-full border-0 bg-am-accent px-5 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
                 >
-                  <img 
-                    src={searchResults[0].thumbnailUrl} 
-                    alt={searchResults[0].title} 
-                    style={{ width: '164px', height: '92px', borderRadius: '4px', objectFit: 'cover', marginBottom: '20px', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}
-                  />
-                  <h3 style={{ fontSize: '32px', fontWeight: 400, color: '#fff', margin: '0 0 8px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', letterSpacing: '-0.5px' }}>
-                    {searchResults[0].title}
-                  </h3>
-                  <div style={{ fontSize: '14px', color: '#b3b3b3', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ color: '#b3b3b3' }}>Song</span>
-                    <span>• {searchResults[0].artist}</span>
-                    {searchResults[0].duration > 0 && <span>• {formatDuration(searchResults[0].duration)}</span>}
-                    {searchResults[0].viewCount > 0 && <span>• {formatViewCount(searchResults[0].viewCount)}</span>}
-                  </div>
-                  
-                  {/* Floating Play Button */}
-                  <div 
-                    className="top-result-play"
-                    style={{
-                      position: 'absolute',
-                      bottom: '20px',
-                      right: '20px',
-                      width: '48px',
-                      height: '48px',
-                      backgroundColor: '#fff',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#000',
-                      fontSize: '20px',
-                      opacity: 0,
-                      transform: 'translateY(8px)',
-                      transition: 'all 0.3s ease',
-                      boxShadow: '0 8px 8px rgba(0,0,0,0.3)'
-                    }}
-                  >
-                    <i className="bi bi-play-fill" style={{ marginLeft: '2px', color: '#000' }}></i>
-                  </div>
-                </div>
-
-                {/* Artists Section under Top result */}
-                {artistChannel && (
-                  <div style={{ marginTop: '24px' }}>
-                    <h2 style={{ fontSize: '22px', fontWeight: 'bold', marginBottom: '16px', color: '#fff', textAlign: 'left', borderBottom: 'none', paddingBottom: 0 }}>Artists</h2>
-                    <div 
-                      style={{ 
-                        backgroundColor: '#1F1F1F', 
-                        borderRadius: '8px', 
-                        padding: '20px', 
-                        cursor: 'pointer', 
-                        transition: 'background-color 0.2s',
-                        position: 'relative',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-start'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.backgroundColor = '#282828';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.backgroundColor = '#1F1F1F';
-                      }}
-                      onClick={() => addToQueue(searchResults, 0)}
-                    >
-                      {/* Circular Channel Logo Frame */}
-                      <div style={{ 
-                        width: '92px', 
-                        height: '92px', 
-                        borderRadius: '50%', 
-                        overflow: 'hidden', 
-                        marginBottom: '16px', 
-                        boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-                        backgroundColor: '#282828',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0
-                      }}>
-                        <img 
-                          src={artistChannel.thumbnailUrl} 
-                          alt={artistChannel.name} 
-                          style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} 
-                        />
-                      </div>
-
-                      <h3 style={{ 
-                        fontSize: '26px', 
-                        fontWeight: 'bold', 
-                        color: '#fff', 
-                        margin: '0 0 8px 0', 
-                        whiteSpace: 'nowrap', 
-                        overflow: 'hidden', 
-                        textOverflow: 'ellipsis', 
-                        letterSpacing: '-0.5px',
-                        maxWidth: '100%'
-                      }}>
-                        {artistChannel.name}
-                      </h3>
-
-                      <div style={{ fontSize: '14px', color: '#b3b3b3', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ 
-                          backgroundColor: 'rgba(255, 255, 255, 0.1)', 
-                          padding: '2px 8px', 
-                          borderRadius: '12px', 
-                          fontSize: '12px', 
-                          fontWeight: '500', 
-                          color: '#fff' 
-                        }}>
-                          Artist
-                        </span>
-                        {artistChannel.subscriberCount > 0 && (
-                          <span>• {formatSubscriberCount(artistChannel.subscriberCount)}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  Browse categories
+                </button>
               </div>
-
-              {/* Right Column: Songs List */}
-              <div style={{ width: '100%', minWidth: 0 }}>
-                <h2 style={{ fontSize: '22px', fontWeight: 'bold', marginBottom: '16px', color: '#fff', textAlign: 'left', borderBottom: 'none', paddingBottom: 0 }}>Songs</h2>
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {searchResults.slice(0, 20).map((item, index) => (
-                    <div 
-                      key={item.id || index}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        padding: '8px 16px', 
-                        borderRadius: '4px', 
-                        cursor: 'pointer',
-                        transition: 'background-color 0.2s',
-                        gap: '16px'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
-                        const playIcon = e.currentTarget.querySelector('.song-play-icon');
-                        if (playIcon) playIcon.style.opacity = '1';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.backgroundColor = 'transparent';
-                        const playIcon = e.currentTarget.querySelector('.song-play-icon');
-                        if (playIcon) playIcon.style.opacity = '0';
-                      }}
-                      onClick={() => addToQueue(searchResults, index)}
-                    >
-                      <div style={{ position: 'relative', width: '72px', height: '40px', flexShrink: 0, overflow: 'hidden', borderRadius: '4px' }}>
-                        <img 
-                          src={item.thumbnailUrl} 
-                          alt={item.title} 
-                          style={{ width: '100%', height: '100%', borderRadius: '4px', objectFit: 'cover' }} 
-                        />
-                        <div 
-                          className="song-play-icon"
-                          style={{
-                            position: 'absolute',
-                            top: 0, left: 0, right: 0, bottom: 0,
-                            backgroundColor: 'rgba(0,0,0,0.5)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            opacity: 0,
-                            transition: 'opacity 0.2s',
-                            color: '#fff',
-                            fontSize: '16px',
-                            borderRadius: '4px'
-                          }}
-                        >
-                          <i className="bi bi-play-fill"></i>
-                        </div>
-                      </div>
-                      
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'left' }}>
-                        <div style={{ color: '#fff', fontSize: '16px', fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {item.title}
-                        </div>
-                        <div style={{ color: '#b3b3b3', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {item.artist}
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '20px', color: '#b3b3b3', fontSize: '14px', marginLeft: 'auto', flexShrink: 0 }}>
-                        {/* Grouped Like button, + button, and song duration */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <button 
-                            style={{ 
-                              background: 'none', 
-                              border: 'none', 
-                              color: isLiked(item.id) ? '#ff2d55' : '#b3b3b3', 
-                              cursor: 'pointer', 
-                              padding: '2px', 
-                              fontSize: '16px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              transition: 'color 0.2s ease, transform 0.15s ease'
-                            }}
-                            title={isLiked(item.id) ? "Unlike" : "Like"}
-                            onMouseEnter={(e) => {
-                              if (!isLiked(item.id)) e.currentTarget.style.color = '#fff';
-                              e.currentTarget.style.transform = 'scale(1.15)';
-                            }}
-                            onMouseLeave={(e) => {
-                              if (!isLiked(item.id)) e.currentTarget.style.color = '#b3b3b3';
-                              e.currentTarget.style.transform = 'scale(1)';
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleLike(item);
-                            }}
+            ) : (
+            <div className={searchResults ? '' : 'category-grid'}>
+              {searchResults && searchResults.length > 0 ? (
+                <div className="spotify-search-layout grid w-full grid-cols-[minmax(320px,380px)_minmax(0,1fr)] items-start gap-8">
+                  {/* Left Column: Artist first for channel searches, otherwise Top Song first */}
+                  <div className="sticky top-5 flex w-full min-w-0 flex-col gap-6">
+                    {(() => {
+                      const topSongCard = (
+                        <div key="top-song">
+                          <h2 className="mb-4 border-b-0 pb-0 text-left text-[22px] font-bold text-am-text">
+                            {isChannelSearch && artistChannel ? 'Top song' : 'Top result'}
+                          </h2>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => addToQueue(searchResults, 0)}
+                            onKeyDown={handleActivate(0)}
+                            className="group relative cursor-pointer rounded-xl border border-am-border bg-am-surface p-5 shadow-xs transition-colors duration-200 hover:bg-am-surface-elevated"
                           >
-                            <i className={isLiked(item.id) ? "bi bi-heart-fill" : "bi bi-heart"}></i>
-                          </button>
+                            <img
+                              src={searchResults[0].thumbnailUrl}
+                              alt={searchResults[0].title}
+                              referrerPolicy="no-referrer"
+                              className="mb-5 h-[92px] w-[164px] rounded-md object-cover shadow-[0_6px_18px_rgba(24,24,27,0.12)]"
+                            />
+                            <h3 className="m-0 mb-2 truncate text-left text-[32px] font-normal tracking-[-0.5px] text-am-text">
+                              {searchResults[0].title}
+                            </h3>
+                            <div className="flex flex-col items-start gap-1 pr-14 text-left text-[14px] text-am-text-secondary">
+                              <ChannelLink
+                                name={searchResults[0].artist}
+                                channelId={searchResults[0].channelId}
+                                trackId={searchResults[0].id}
+                                onOpenChannel={openChannel}
+                                className="font-medium text-am-text/80"
+                              />
+                              {searchResults[0].viewCount > 0 && (
+                                <span className="tabular-nums">
+                                  {formatViewCount(searchResults[0].viewCount)}
+                                </span>
+                              )}
+                              {searchResults[0].duration > 0 && (
+                                <span className="tabular-nums">
+                                  {formatDuration(searchResults[0].duration)}
+                                </span>
+                              )}
+                            </div>
 
-                          <span style={{ 
-                            fontSize: '13px', 
-                            color: 'rgba(255, 255, 255, 0.75)', 
-                            fontVariantNumeric: 'tabular-nums',
-                            minWidth: '36px',
-                            textAlign: 'right'
-                          }}>
-                            {formatDuration(item.duration)}
-                          </span>
-                        </div>
-
-                        <div style={{ position: 'relative' }}>
-                          <button
-                            type="button"
-                            aria-label={`More options for ${item.title}`}
-                            title="More options"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setOpenMenuId(openMenuId === item.id ? null : item.id);
-                              setOpenSubmenu(null);
-                            }}
-                            style={{ background: 'none', border: 'none', color: '#b3b3b3', cursor: 'pointer', padding: '4px', fontSize: '18px', display: 'flex', alignItems: 'center' }}
-                          >
-                            <i className="bi bi-three-dots-vertical" />
-                          </button>
-                          {openMenuId === item.id && (
                             <div
-                              onClick={(event) => event.stopPropagation()}
-                              onMouseLeave={() => { setOpenMenuId(null); setOpenSubmenu(null); }}
-                              style={{ position: 'absolute', top: '30px', right: 0, zIndex: 30, width: '240px', padding: '8px', background: 'rgba(255, 255, 255, 0.07)', backdropFilter: 'blur(75px) saturate(180%)', WebkitBackdropFilter: 'blur(75px) saturate(180%)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '28px', boxShadow: '0 8px 32px rgba(0,0,0,0.6)' }}
+                              aria-hidden="true"
+                              className="top-result-play absolute right-5 bottom-5 flex h-12 w-12 translate-y-2 items-center justify-center rounded-full bg-am-accent text-[20px] text-white opacity-0 shadow-[0_8px_16px_rgba(24,24,27,0.2)] transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100"
                             >
-                              <button type="button" onClick={() => setOpenSubmenu(openSubmenu === 'playlist' ? null : 'playlist')} style={menuItemStyle}>
-                                <i className="bi bi-music-note-list" /> Add to playlist <i className="bi bi-chevron-right" style={{ marginLeft: 'auto' }} />
-                              </button>
-                              {openSubmenu === 'playlist' && (
-                                <div style={{ maxHeight: '180px', overflowY: 'auto', margin: '2px 0 6px', paddingLeft: '8px', borderLeft: '1px solid rgba(255,255,255,0.12)' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!isLiked(item.id)) toggleLike(item);
-                                      setOpenMenuId(null);
-                                      setOpenSubmenu(null);
-                                    }}
-                                    style={menuItemStyle}
-                                  >
-                                    <i className={isLiked(item.id) ? "bi bi-heart-fill" : "bi bi-heart"} style={{ color: isLiked(item.id) ? 'var(--am-accent)' : 'inherit' }} />
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      Liked Songs {isLiked(item.id) ? '✓' : ''}
-                                    </span>
-                                  </button>
-                                  {playlistFolders.map((folder) => (
-                                    <button type="button" key={folder.id} onClick={() => addSongToPlaylist(folder.id, item)} style={menuItemStyle}>
-                                      <i className="bi bi-folder" /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder.name}</span>
-                                    </button>
-                                  ))}
-                                </div>
+                              <i className="bi bi-play-fill ml-0.5 text-white" />
+                            </div>
+                          </div>
+                        </div>
+                      );
+
+                      const isArtistSelected = Boolean(
+                        selectedArtist && selectedArtist.id === artistChannel?.id
+                      );
+
+                      const artistCard = artistChannel ? (
+                        <div key="artist-channel">
+                          <h2 className="mb-4 border-b-0 pb-0 text-left text-[22px] font-bold text-am-text">
+                            {isChannelSearch ? 'Top result' : 'Artists'}
+                          </h2>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={isArtistSelected}
+                            onClick={() =>
+                              isArtistSelected
+                                ? (onBackFromArtist ? onBackFromArtist() : setSelectedArtist(null))
+                                : setSelectedArtist(artistChannel)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                if (isArtistSelected) {
+                                  if (onBackFromArtist) {
+                                    onBackFromArtist();
+                                  } else {
+                                    setSelectedArtist(null);
+                                  }
+                                } else {
+                                  setSelectedArtist(artistChannel);
+                                }
+                              }
+                            }}
+                            className={`group relative flex cursor-pointer flex-col items-start rounded-xl border bg-am-surface p-5 shadow-xs transition-colors duration-200 hover:bg-am-surface-elevated ${
+                              isArtistSelected ? 'border-am-accent' : 'border-am-border'
+                            }`}
+                          >
+                            <div className="mb-4 flex h-[92px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-am-surface-elevated shadow-[0_6px_18px_rgba(24,24,27,0.12)]">
+                              {artistChannel.thumbnailUrl &&
+                              !failedImageKeys[`artist-${artistChannel.id}`] ? (
+                                <img
+                                  src={artistChannel.thumbnailUrl}
+                                  alt={artistChannel.name}
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setFailedImageKeys((prev) => ({
+                                      ...prev,
+                                      [`artist-${artistChannel.id}`]: true,
+                                    }))
+                                  }
+                                  className="h-full w-full rounded-full object-cover"
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="text-[34px] font-bold text-am-text/80"
+                                >
+                                  {(artistChannel.name || 'A').slice(0, 1).toUpperCase()}
+                                </span>
                               )}
-                              <button type="button" onClick={() => setOpenSubmenu(openSubmenu === 'sleep' ? null : 'sleep')} style={menuItemStyle}>
-                                <i className="bi bi-moon-stars" /> Sleep timer <i className="bi bi-chevron-right" style={{ marginLeft: 'auto' }} />
-                              </button>
-                              {openSubmenu === 'sleep' && (
-                                <div style={{ margin: '2px 0 6px', paddingLeft: '8px', borderLeft: '1px solid rgba(255,255,255,0.12)' }}>
-                                  {[5, 10, 15, 30, 60].map((minutes) => (
-                                    <button type="button" key={minutes} onClick={() => { startSleepTimer(minutes); setOpenMenuId(null); setOpenSubmenu(null); }} style={menuItemStyle}>
-                                      <i className="bi bi-clock" /> {minutes} minutes
-                                    </button>
-                                  ))}
-                                </div>
+                            </div>
+
+                            <h3 className="m-0 mb-2 max-w-full truncate text-[26px] font-bold tracking-[-0.5px] text-am-text group-hover:underline">
+                              {artistChannel.name}
+                            </h3>
+
+                            <div className="flex items-center gap-2 text-[14px] text-am-text-secondary">
+                              <span className="rounded-xl bg-zinc-900/[0.06] px-2 py-0.5 text-[12px] font-medium text-am-text">
+                                Artist
+                              </span>
+                              {artistChannel.subscriberCount > 0 && (
+                                <span>• {formatSubscriberCount(artistChannel.subscriberCount)}</span>
                               )}
+                            </div>
+
+                            <div
+                              aria-hidden="true"
+                              className="top-result-play absolute right-5 bottom-5 flex h-12 w-12 translate-y-2 items-center justify-center rounded-full bg-am-accent text-[20px] text-white opacity-0 shadow-[0_8px_16px_rgba(24,24,27,0.2)] transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100"
+                            >
+                              <i className="bi bi-collection-play-fill text-white" />
+                            </div>
+                          </div>
+                        </div>
+                      ) : null;
+
+                      return isChannelSearch && artistCard
+                        ? [artistCard, topSongCard]
+                        : [topSongCard, artistCard];
+                    })()}
+                  </div>
+
+                  {/* Right Column: Artist Channel Panel (overshadows Songs when artist box clicked) or Songs List */}
+                  {selectedArtist ? (
+                    <ArtistChannelPanel
+                      artistChannel={selectedArtist}
+                      activeTab={artistTab}
+                      selectedPlaylistMeta={selectedArtistPlaylist}
+                      onChangeTab={onChangeArtistTab}
+                      onSelectPlaylist={onSelectArtistPlaylist}
+                      onBackFromPlaylist={onBackFromArtistPlaylist}
+                      onBack={onBackFromArtist || (() => setSelectedArtist(null))}
+                      onShowInfo={setSongInfo}
+                      onOpenChannel={openChannel}
+                      backLabel="Back to search results"
+                    />
+                  ) : (
+                  <div className="w-full min-w-0">
+                    <h2 className="mb-4 border-b-0 pb-0 text-left text-[22px] font-bold text-am-text">
+                      Songs
+                    </h2>
+                    <div className="flex flex-col">
+                      {searchResults.slice(0, 20).map((item, index) => {
+                        const isMenuOpen = openMenuId === item.id;
+                        const liked = isLiked(item.id);
+                        return (
+                          <div
+                            key={item.id || index}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => addToQueue(searchResults, index)}
+                            onKeyDown={handleActivate(index)}
+                            className="group flex cursor-pointer items-center gap-4 rounded-lg px-4 py-2 transition-colors duration-200 hover:bg-zinc-900/[0.05]"
+                          >
+                            <div className="relative h-10 w-[72px] shrink-0 overflow-hidden rounded">
+                              <img
+                                src={item.thumbnailUrl}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full rounded object-cover"
+                              />
+                              <div
+                                aria-hidden="true"
+                                className="song-play-icon absolute inset-0 flex items-center justify-center rounded bg-black/50 text-[16px] text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                              >
+                                <i className="bi bi-play-fill" />
+                              </div>
+                            </div>
+
+                            <div className="flex min-w-0 flex-1 flex-col justify-center text-left">
+                              <div className="truncate text-[16px] font-medium text-am-text">
+                                {item.title}
+                              </div>
+                              <ChannelLink
+                                name={item.artist}
+                                channelId={item.channelId}
+                                trackId={item.id}
+                                onOpenChannel={openChannel}
+                                className="text-[14px] text-am-text-secondary"
+                              />
+                            </div>
+
+                            <div className="ml-auto grid shrink-0 grid-cols-[2rem_3rem_2rem] items-center gap-2 text-[14px] text-am-text-secondary">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  toggleSongInQueue(item);
-                                  setOpenMenuId(null);
-                                  setOpenSubmenu(null);
+                                aria-label={liked ? `Unlike ${item.title}` : `Like ${item.title}`}
+                                title={liked ? 'Unlike' : 'Like'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleLike(item);
                                 }}
-                                style={menuItemStyle}
-                                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)'; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[16px] leading-none transition-all hover:scale-115 ${
+                                  liked ? 'text-am-like' : 'text-am-text-secondary hover:text-am-text'
+                                }`}
                               >
-                                <i className={isQueued(item.id) ? "bi bi-check-circle" : "bi bi-plus-circle"} /> {isQueued(item.id) ? 'Remove from queue' : 'Add to queue'}
+                                <i
+                                  className={`${liked ? 'bi bi-heart-fill' : 'bi bi-heart'} inline-flex items-center justify-center leading-none`}
+                                  aria-hidden="true"
+                                />
                               </button>
-                              <button type="button" onClick={() => { setSongInfo(item); setOpenMenuId(null); }} style={menuItemStyle} onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)'; }} onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}>
-                                <i className="bi bi-info-circle" /> Song info
-                              </button>
+
+                              <span className="flex h-8 w-full items-center justify-end text-right text-[13px] leading-none text-am-text-secondary tabular-nums">
+                                {formatDuration(item.duration)}
+                              </span>
+
+                              <div className="relative flex h-8 w-8 items-center justify-center">
+                                <button
+                                  type="button"
+                                  aria-label={`More options for ${item.title}`}
+                                  aria-expanded={isMenuOpen}
+                                  title="More options"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setOpenMenuId(isMenuOpen ? null : item.id);
+                                  }}
+                                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[18px] leading-none text-am-text-secondary transition-colors hover:text-am-text"
+                                >
+                                  <i
+                                    className="bi bi-three-dots-vertical inline-flex items-center justify-center leading-none"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                                {isMenuOpen && (
+                                  <TrackActionMenu
+                                    song={item}
+                                    playlistFolders={playlistFolders}
+                                    isLiked={isLiked}
+                                    toggleLike={toggleLike}
+                                    isQueued={isQueued}
+                                    toggleSongInQueue={toggleSongInQueue}
+                                    onAddToPlaylist={addSongToPlaylist}
+                                    onClose={() => setOpenMenuId(null)}
+                                    onStartSleepTimer={startSleepTimer}
+                                    onShowInfo={setSongInfo}
+                                    closeOnMouseLeave
+                                    className="absolute top-full right-0 z-30 mt-1 w-60 rounded-[24px] border border-zinc-900/10 bg-white/95 p-2 shadow-[0_12px_32px_rgba(24,24,27,0.14)] backdrop-blur-xl"
+                                  />
+                                )}
+                              </div>
                             </div>
-                          )}
-                        </div>
-                      </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
+                  </div>
+                  )}
                 </div>
-              </div>
+              ) : (
+                BROWSE_CATEGORIES.map((cat) => (
+                  <button
+                    type="button"
+                    key={cat.name}
+                    onClick={() => runSearch(cat.query)}
+                    aria-label={`Browse ${cat.name}`}
+                    className="category-card group relative cursor-pointer border-0 bg-transparent p-0 text-left"
+                  >
+                    <div
+                      className="category-art relative flex items-end overflow-hidden p-4 box-border"
+                      style={{ backgroundColor: cat.color }}
+                    >
+                      {cat.image && (
+                        <img
+                          src={optimizeCloudinaryUrl(cat.image)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
+                      />
+                      <span className="relative z-1 text-[18px] font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]">
+                        {cat.name}
+                      </span>
+                    </div>
+                  </button>
+                ))
+              )}
             </div>
-          ) : (
-            // Full list of Apple Music categories
-            [
-              { name: 'Spatial Audio', color: '#ff2c55' },
-              { name: 'Apple Music Live', color: '#2e2e2e' },
-              { name: 'Pop', color: '#ff7c1b' },
-              { name: 'Hip-Hop', color: '#8d3b25' },
-              { name: 'Country', color: '#d8b671' },
-              { name: 'R&B', color: '#bd2445' },
-              { name: 'Alternative', color: '#5eb3a1' },
-              { name: 'Rock', color: '#c72e29' },
-              { name: 'Dance', color: '#3d2568' },
-              { name: 'Electronic', color: '#447b9d' },
-              { name: 'Jazz', color: '#cd7c2f' },
-              { name: 'Classical', color: '#2d6092' },
-              { name: 'Latin', color: '#de4374' },
-              { name: 'K-Pop', color: '#e55986' },
-              { name: 'Acoustic', color: '#f07937' },
-              { name: 'Chill', color: '#a0314b' },
-              { name: 'Decades', color: '#904250' },
-              { name: 'Focus', color: '#494447' },
-              { name: 'Fitness', color: '#246b9a' },
-              { name: 'Kids & Family', color: '#df4a62' }
-            ].map((cat, idx) => (
-              <div className="category-card" key={idx} style={{ cursor: 'pointer' }}>
-                <div 
-                  className="category-art" 
-                  style={{ 
-                    backgroundColor: cat.color, 
-                    display: 'flex', 
-                    alignItems: 'flex-end', 
-                    padding: '16px',
-                    boxSizing: 'border-box'
-                  }}
-                >
-                  <span style={{ 
-                    color: '#fff', 
-                    fontWeight: 'bold', 
-                    fontSize: '18px',
-                    textShadow: '0 2px 4px rgba(0,0,0,0.3)'
-                  }}>
-                    {cat.name}
-                  </span>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-        </>
-      )}
+            )}
+          </>
+        )}
       </section>
+
       {songInfo && (
-        <div onClick={() => setSongInfo(null)} style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center', padding: '20px', background: 'rgba(0,0,0,0.72)' }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="song-info-title" onClick={(event) => event.stopPropagation()} onMouseLeave={() => setSongInfo(null)} style={{ width: 'min(440px, 100%)', padding: '24px', borderRadius: '28px', background: 'rgba(30,30,30,0.25)', backdropFilter: 'blur(75px) saturate(180%)', WebkitBackdropFilter: 'blur(75px) saturate(180%)', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', boxShadow: '0 8px 32px rgba(0,0,0,0.6)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-              <h2 id="song-info-title" style={{ margin: 0, fontSize: '20px' }}>Song info</h2>
-              <button type="button" aria-label="Close song info" onClick={() => setSongInfo(null)} style={{ border: 0, background: 'transparent', color: '#b3b3b3', cursor: 'pointer', fontSize: '20px' }}><i className="bi bi-x-lg" /></button>
+        <div
+          onClick={() => setSongInfo(null)}
+          className="fixed inset-0 z-100 grid place-items-center bg-black/45 p-5"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="song-info-title"
+            onClick={(event) => event.stopPropagation()}
+            onMouseLeave={() => setSongInfo(null)}
+            className="w-[min(440px,100%)] rounded-[24px] border border-zinc-900/10 bg-white/95 p-6 text-am-text shadow-[0_20px_50px_rgba(24,24,27,0.18)] backdrop-blur-xl"
+          >
+            <div className="mb-[18px] flex items-center justify-between">
+              <h2 id="song-info-title" className="m-0 text-[20px]">
+                Song info
+              </h2>
+              <button
+                type="button"
+                aria-label="Close song info"
+                onClick={() => setSongInfo(null)}
+                className="cursor-pointer border-0 bg-transparent text-[20px] text-am-text-secondary hover:text-am-text"
+              >
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
             </div>
-            {songInfo.thumbnailUrl && <img src={songInfo.thumbnailUrl} alt="" style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: '8px', marginBottom: '16px' }} />}
-            <h3 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 400 }}>{songInfo.title || 'Unknown title'}</h3>
-            <p style={{ margin: '0 0 16px', color: '#b3b3b3' }}>{songInfo.artist || 'Unknown artist'}</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', color: '#b3b3b3', fontSize: '13px' }}>
+            {songInfo.thumbnailUrl && (
+              <img
+                src={songInfo.thumbnailUrl}
+                alt=""
+                className="mb-4 block aspect-video w-full rounded-lg object-cover"
+              />
+            )}
+            <h3 className="m-0 mb-1.5 text-[18px] font-normal">
+              {songInfo.title || 'Unknown title'}
+            </h3>
+            <p className="m-0 mb-4 text-am-text-secondary">
+              <ChannelLink
+                name={songInfo.artist}
+                channelId={songInfo.channelId}
+                trackId={songInfo.id}
+                onOpenChannel={(target) => {
+                  setSongInfo(null);
+                  openChannel(target);
+                }}
+              />
+            </p>
+            <div className="grid grid-cols-2 gap-3 text-[13px] text-am-text-secondary">
               <span>Duration: {formatDuration(songInfo.duration)}</span>
               {songInfo.viewCount > 0 && <span>Views: {formatViewCount(songInfo.viewCount)}</span>}
-              {songInfo.id && <span style={{ gridColumn: '1 / -1', overflowWrap: 'anywhere' }}>Track ID: {songInfo.id}</span>}
+              {songInfo.id && (
+                <span className="col-span-full wrap-anywhere">Track ID: {songInfo.id}</span>
+              )}
             </div>
           </section>
         </div>
       )}
     </main>
   );
-};
-
-const menuItemStyle = {
-  width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  gap: '10px',
-  padding: '9px 10px',
-  border: 0,
-  borderRadius: '5px',
-  background: 'transparent',
-  color: '#fff',
-  textAlign: 'left',
-  fontSize: '13px',
-  cursor: 'pointer'
 };
 
 export default SearchPage;

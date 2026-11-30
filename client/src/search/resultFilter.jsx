@@ -37,7 +37,7 @@ const matchRatio = (queryWords, text) => {
 };
 
 /** Cleans a matching YouTube title and rejects results unrelated to the query. */
-export const filterSongTitle = (query, title, channels = [], threshold = 0.8) => {
+export const filterSongTitle = (query, title, channels = [], threshold = 0.8, artist = '') => {
   const cleanTitle = String(title || '').trim();
   const queryWords = normalizeWords(query);
   if (!cleanTitle || queryWords.length === 0) return cleanTitle || null;
@@ -46,7 +46,10 @@ export const filterSongTitle = (query, title, channels = [], threshold = 0.8) =>
   const isChannelSearch = channels.some((channel) => normalizeWords(channel).join(' ') === queryKey);
   if (isChannelSearch) return cleanTitle;
 
-  if (matchRatio(queryWords, cleanTitle) < threshold) return null;
+  const combinedText = artist ? `${cleanTitle} ${artist}` : cleanTitle;
+  if (matchRatio(queryWords, cleanTitle) < threshold && matchRatio(queryWords, combinedText) < threshold) {
+    return null;
+  }
 
   const segments = cleanTitle.split(TITLE_SEPARATOR).map((segment) => segment.trim());
   if (segments.length === 1) return cleanTitle;
@@ -71,40 +74,52 @@ export const filterSongTitle = (query, title, channels = [], threshold = 0.8) =>
  * @returns {Object} { tracks: Array, channel: Object|null }
  */
 export const filterAndSortByViews = (data, query = '') => {
-  if (!data) return { tracks: [], channel: null };
+  if (!data) return { tracks: [], channel: null, isChannelSearch: false };
   
   // 1. Determine raw tracks and channel from input payload
   let rawTracks = [];
   let channel = null;
+  let isChannelSearch = false;
 
   if (Array.isArray(data)) {
     rawTracks = data;
   } else if (typeof data === 'object') {
     rawTracks = Array.isArray(data.tracks) ? data.tracks : (Array.isArray(data.results) ? data.results : []);
     channel = data.channel || null;
+    isChannelSearch = Boolean(data.isChannelSearch);
   }
 
-  const channelNames = [channel?.name, channel?.title].filter(Boolean);
+  const channelNames = [
+    channel?.name,
+    channel?.title,
+    String(channel?.customUrl || '').replace(/^@/, ''),
+  ].filter(Boolean);
 
   // Remove Shorts, filter unrelated results by query, and keep the best matching title segment.
   const fullLengthTracks = rawTracks
     .filter(track => track && !isShortTrack(track))
     .map((track) => {
-      const cleanedTitle = filterSongTitle(query, track.title, channelNames);
+      const cleanedTitle = isChannelSearch
+        ? String(track.title || '').trim()
+        : filterSongTitle(query, track.title, channelNames, 0.8, track.artist);
       return cleanedTitle ? { ...track, title: cleanedTitle } : null;
     })
     .filter(Boolean);
 
-  // 3. Sort by view count in descending order
-  const sorted = fullLengthTracks.sort((a, b) => {
-    const viewsA = typeof a.viewCount === 'number' ? a.viewCount : parseInt(a.viewCount, 10) || 0;
-    const viewsB = typeof b.viewCount === 'number' ? b.viewCount : parseInt(b.viewCount, 10) || 0;
-    return viewsB - viewsA;
-  });
+  // Preserve backend order when backend relevanceScore is provided; otherwise sort by viewCount
+  const hasBackendRanking = fullLengthTracks.some((track) => typeof track.relevanceScore === 'number');
+  const sorted = hasBackendRanking
+    ? fullLengthTracks
+    : fullLengthTracks.sort((a, b) => {
+        const viewsA = typeof a.viewCount === 'number' ? a.viewCount : parseInt(a.viewCount, 10) || 0;
+        const viewsB = typeof b.viewCount === 'number' ? b.viewCount : parseInt(b.viewCount, 10) || 0;
+        return viewsB - viewsA;
+      });
 
   return {
     tracks: sorted,
-    channel: channel
+    channel: channel,
+    isChannelSearch,
   };
 };
 

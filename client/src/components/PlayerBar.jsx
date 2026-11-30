@@ -1,32 +1,98 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePlayback } from '../playback/playBack';
 import { useQueue } from '../playback/QueueContext';
 import { useLiked } from '../playback/LikedContext';
+import { SeekBackward10Icon, SeekForward10Icon } from './SeekIcons';
+import ChannelLink from './ChannelLink';
 
-const SeekBackward10Icon = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-    <path d="M3 3v5h5" />
-    <text x="12" y="15.5" fontSize="8.5" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text>
-  </svg>
-);
+const INTERACTIVE_SELECTOR =
+  'button, input, select, textarea, a, [role="button"], .dock-progress-wrapper';
 
-const SeekForward10Icon = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.99 6.74 2.74L21 8" />
-    <path d="M21 3v5h-5" />
-    <text x="12" y="15.5" fontSize="8.5" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text>
-  </svg>
-);
+const clampX = (x, width) => {
+  const maxLeft = Math.max(0, window.innerWidth - width);
+  return Math.min(maxLeft, Math.max(0, x));
+};
 
-const PlayerBar = ({ onOpenCurrentSong }) => {
-  const { currentTrack, isPlaying, togglePlayPause, currentTime, duration, seekTo, volume, setVolume, toggleMute } = usePlayback();
-  const { nextTrack, previousTrack, isQueueVisible, toggleQueue, isRepeat, isShuffle, toggleRepeat, toggleShuffle } = useQueue();
+const PlayerBar = ({ onOpenCurrentSong, onOpenChannel }) => {
+  const {
+    currentTrack,
+    isPlaying,
+    togglePlayPause,
+    currentTime,
+    duration,
+    seekTo,
+    volume,
+    setVolume,
+    toggleMute,
+  } = usePlayback();
+  const {
+    nextTrack,
+    previousTrack,
+    isQueueVisible,
+    toggleQueue,
+    isRepeat,
+    isShuffle,
+    toggleRepeat,
+    toggleShuffle,
+  } = useQueue();
   const { isLiked, toggleLike } = useLiked();
 
   const isCurrentTrackLiked = Boolean(currentTrack && isLiked(currentTrack.id));
-
   const [showVolume, setShowVolume] = useState(false);
+  const [positionX, setPositionX] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const barRef = useRef(null);
+  const dragStateRef = useRef(null);
+
+  const hasCustomPosition = positionX !== null;
+
+  useEffect(() => {
+    if (!hasCustomPosition) return undefined;
+    const handleResize = () => {
+      const bar = barRef.current;
+      if (!bar) return;
+      const width = bar.getBoundingClientRect().width;
+      setPositionX((prev) => (prev === null ? null : clampX(prev, width)));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [hasCustomPosition]);
+
+  const handlePointerDown = (e) => {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.target instanceof Element && e.target.closest(INTERACTIVE_SELECTOR)) return;
+
+    const bar = barRef.current;
+    if (!bar) return;
+
+    const rect = bar.getBoundingClientRect();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startLeft: rect.left,
+      barWidth: rect.width,
+    };
+    bar.setPointerCapture?.(e.pointerId);
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (e) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const nextLeft = clampX(drag.startLeft + (e.clientX - drag.startClientX), drag.barWidth);
+    setPositionX(nextLeft);
+  };
+
+  const endDrag = (e) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    setIsDragging(false);
+    if (barRef.current?.hasPointerCapture?.(e.pointerId)) {
+      barRef.current.releasePointerCapture(e.pointerId);
+    }
+  };
 
   const handleSeek = (e) => {
     seekTo(parseFloat(e.target.value));
@@ -37,9 +103,12 @@ const PlayerBar = ({ onOpenCurrentSong }) => {
   };
 
   const handleSeekForward10 = () => {
-    const effectiveDuration = (Number.isFinite(duration) && duration > 0)
-      ? duration
-      : (Number(currentTrack?.duration) > 0 ? Number(currentTrack.duration) : Infinity);
+    const effectiveDuration =
+      Number.isFinite(duration) && duration > 0
+        ? duration
+        : Number(currentTrack?.duration) > 0
+          ? Number(currentTrack.duration)
+          : Infinity;
     seekTo(Math.min(effectiveDuration, (currentTime || 0) + 10));
   };
 
@@ -50,34 +119,90 @@ const PlayerBar = ({ onOpenCurrentSong }) => {
     return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
   };
 
+  const effectiveDuration =
+    Number.isFinite(duration) && duration > 0
+      ? duration
+      : Number(currentTrack?.duration) > 0
+        ? Number(currentTrack.duration)
+        : 0;
+
   return (
-    <footer className="player-bar">
+    <footer
+      ref={barRef}
+      className={`player-bar touch-pan-y select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={positionX !== null ? { left: `${positionX}px`, transform: 'none' } : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
+    >
       {/* Left: Transport Controls */}
       <div className="dock-controls">
-        <button className="dock-btn" onClick={toggleShuffle} title="Shuffle" aria-label="Toggle shuffle" style={{ fontSize: '20px', color: isShuffle ? '#fa243c' : 'rgba(255, 255, 255, 0.7)' }}>
-          <i className="bi bi-shuffle"></i>
+        <button
+          type="button"
+          className={`dock-btn text-[20px] ${isShuffle ? 'text-am-text' : 'text-zinc-500'}`}
+          onClick={toggleShuffle}
+          title="Shuffle"
+          aria-label="Toggle shuffle"
+          aria-pressed={isShuffle}
+        >
+          <i className="bi bi-shuffle" aria-hidden="true" />
         </button>
-        <button className="dock-btn" onClick={handleSeekBackward10} title="Seek 10 seconds backward" aria-label="Seek 10 seconds backward" style={{ color: 'rgba(255, 255, 255, 0.85)' }}>
+        <button
+          type="button"
+          className="dock-btn text-zinc-700"
+          onClick={handleSeekBackward10}
+          title="Seek 10 seconds backward"
+          aria-label="Seek 10 seconds backward"
+        >
           <SeekBackward10Icon size={20} />
         </button>
-        <button className="dock-btn" onClick={previousTrack} title="Previous track" aria-label="Previous track" style={{ fontSize: '23px', color: '#fff' }}>
-          <i className="bi bi-rewind-fill"></i>
+        <button
+          type="button"
+          className="dock-btn text-[23px] text-am-text"
+          onClick={previousTrack}
+          title="Previous track"
+          aria-label="Previous track"
+        >
+          <i className="bi bi-rewind-fill" aria-hidden="true" />
         </button>
-        <button className="dock-btn" onClick={togglePlayPause} title={isPlaying ? "Pause" : "Play"} aria-label={isPlaying ? "Pause" : "Play"} style={{ fontSize: '33px', margin: '0 -2px', color: '#fff' }}>
-          {isPlaying ? (
-            <i className="bi bi-pause-fill"></i>
-          ) : (
-            <i className="bi bi-play-fill"></i>
-          )}
+        <button
+          type="button"
+          className="dock-btn -mx-0.5 text-[33px] text-am-text"
+          onClick={togglePlayPause}
+          title={isPlaying ? 'Pause' : 'Play'}
+          aria-label={isPlaying ? 'Pause' : 'Play'}
+        >
+          <i className={isPlaying ? 'bi bi-pause-fill' : 'bi bi-play-fill'} aria-hidden="true" />
         </button>
-        <button className="dock-btn" onClick={nextTrack} title="Next track" aria-label="Next track" style={{ fontSize: '23px', color: '#fff' }}>
-          <i className="bi bi-fast-forward-fill"></i>
+        <button
+          type="button"
+          className="dock-btn text-[23px] text-am-text"
+          onClick={nextTrack}
+          title="Next track"
+          aria-label="Next track"
+        >
+          <i className="bi bi-fast-forward-fill" aria-hidden="true" />
         </button>
-        <button className="dock-btn" onClick={handleSeekForward10} title="Seek 10 seconds forward" aria-label="Seek 10 seconds forward" style={{ color: 'rgba(255, 255, 255, 0.85)' }}>
+        <button
+          type="button"
+          className="dock-btn text-zinc-700"
+          onClick={handleSeekForward10}
+          title="Seek 10 seconds forward"
+          aria-label="Seek 10 seconds forward"
+        >
           <SeekForward10Icon size={20} />
         </button>
-        <button className="dock-btn" onClick={toggleRepeat} title="Repeat" aria-label="Toggle repeat" style={{ fontSize: '20px', color: isRepeat ? '#fa243c' : 'rgba(255, 255, 255, 0.7)' }}>
-          <i className="bi bi-repeat"></i>
+        <button
+          type="button"
+          className={`dock-btn text-[20px] ${isRepeat ? 'text-am-text' : 'text-zinc-500'}`}
+          onClick={toggleRepeat}
+          title="Repeat"
+          aria-label="Toggle repeat"
+          aria-pressed={isRepeat}
+        >
+          <i className="bi bi-repeat" aria-hidden="true" />
         </button>
       </div>
 
@@ -85,171 +210,148 @@ const PlayerBar = ({ onOpenCurrentSong }) => {
       <div className="dock-track">
         <button
           type="button"
-          className="dock-art"
+          className={`dock-art -translate-y-0.5 border-0 p-0 ${
+            currentTrack ? 'cursor-pointer' : 'cursor-default'
+          }`}
           onClick={onOpenCurrentSong}
           disabled={!currentTrack}
           aria-label="Open current song"
           title={currentTrack ? 'Open current song' : 'Nothing is playing'}
-          style={{ transform: 'translateY(-2px)', border: 0, padding: 0, cursor: currentTrack ? 'pointer' : 'default' }}
         >
           {currentTrack?.thumbnailUrl ? (
             <img src={currentTrack.thumbnailUrl} alt={currentTrack.title} />
           ) : (
-            <span style={{ fontSize: '16px' }}>🎵</span>
+            <i className="bi bi-music-note-beamed text-[15px] text-am-text-secondary" aria-hidden="true" />
           )}
         </button>
-        <div className="dock-info" style={{ transform: 'translateY(-2px)' }}>
+        <div className="dock-info -translate-y-0.5">
           <span className="dock-title">
             {currentTrack ? currentTrack.title : 'Not Playing'}
             {currentTrack && <span className="dock-badge">E</span>}
           </span>
           <span className="dock-artist">
-            {currentTrack ? currentTrack.artist : ''}
+            {currentTrack ? (
+              <ChannelLink
+                name={currentTrack.artist}
+                channelId={currentTrack.channelId}
+                trackId={currentTrack.id}
+                onOpenChannel={onOpenChannel}
+              />
+            ) : (
+              ''
+            )}
           </span>
         </div>
-        
+
         {/* Ultra-thin Progress Line */}
-        {(() => {
-          const effectiveDuration = (Number.isFinite(duration) && duration > 0) 
-            ? duration 
-            : (Number(currentTrack?.duration) > 0 ? Number(currentTrack.duration) : 0);
+        <div className="dock-progress-wrapper">
+          <span className="dock-time dock-time-current">{formatTime(currentTime)}</span>
+          <span className="dock-time dock-time-total">{formatTime(effectiveDuration)}</span>
 
-          return (
-            <div className="dock-progress-wrapper">
-              <span className="dock-time dock-time-current">{formatTime(currentTime)}</span>
-              <span className="dock-time dock-time-total">{formatTime(effectiveDuration)}</span>
-
-              <div 
-                className="dock-progress-fill" 
-                style={{ 
-                  width: `${(Number.isFinite(currentTime) && effectiveDuration > 0) ? (currentTime / effectiveDuration) * 100 : 0}%` 
-                }} 
-              />
-              <input 
-                type="range" 
-                min="0" 
-                max={effectiveDuration > 0 ? effectiveDuration : 100} 
-                value={Number.isFinite(currentTime) ? currentTime : 0} 
-                onChange={handleSeek} 
-                className="dock-progress-input"
-              />
-            </div>
-          );
-        })()}
+          <div
+            className="dock-progress-fill"
+            style={{
+              width: `${
+                Number.isFinite(currentTime) && effectiveDuration > 0
+                  ? (currentTime / effectiveDuration) * 100
+                  : 0
+              }%`,
+            }}
+          />
+          <input
+            type="range"
+            aria-label="Track progress"
+            min="0"
+            max={effectiveDuration > 0 ? effectiveDuration : 100}
+            value={Number.isFinite(currentTime) ? currentTime : 0}
+            onChange={handleSeek}
+            className="dock-progress-input"
+          />
+        </div>
       </div>
 
       {/* Right: Actions */}
       <div className="dock-actions">
-        {/* Like / Heart icon */}
         <button
           type="button"
-          className="dock-btn"
+          className={`dock-btn text-[17px] transition-all duration-300 ${
+            isCurrentTrackLiked ? 'text-am-text' : 'text-zinc-500 hover:text-am-text'
+          } ${showVolume ? 'pointer-events-none opacity-0 blur-[8px]' : !currentTrack ? 'pointer-events-none cursor-default opacity-35' : 'cursor-pointer opacity-100 hover:scale-115'}`}
           onClick={() => currentTrack && toggleLike(currentTrack)}
           disabled={!currentTrack}
-          title={!currentTrack ? 'No song playing' : (isCurrentTrackLiked ? 'Unlike' : 'Like')}
-          aria-label={!currentTrack ? 'Like' : (isCurrentTrackLiked ? `Unlike ${currentTrack.title || 'song'}` : `Like ${currentTrack.title || 'song'}`)}
-          style={{
-            fontSize: '17px',
-            color: isCurrentTrackLiked ? '#ff2d55' : 'rgba(255, 255, 255, 0.7)',
-            transition: 'all 0.3s ease, transform 0.15s ease',
-            filter: showVolume ? 'blur(8px)' : 'none',
-            opacity: showVolume ? 0 : (!currentTrack ? 0.35 : 1),
-            pointerEvents: (showVolume || !currentTrack) ? 'none' : 'auto',
-            cursor: currentTrack ? 'pointer' : 'default'
-          }}
-          onMouseEnter={(e) => {
-            if (currentTrack) {
-              if (!isCurrentTrackLiked) e.currentTarget.style.color = '#fff';
-              e.currentTarget.style.transform = 'scale(1.15)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (currentTrack) {
-              e.currentTarget.style.color = isCurrentTrackLiked ? '#ff2d55' : 'rgba(255, 255, 255, 0.7)';
-              e.currentTarget.style.transform = 'scale(1)';
-            }
-          }}
+          title={!currentTrack ? 'No song playing' : isCurrentTrackLiked ? 'Unlike' : 'Like'}
+          aria-label={
+            !currentTrack
+              ? 'Like'
+              : isCurrentTrackLiked
+                ? `Unlike ${currentTrack.title || 'song'}`
+                : `Like ${currentTrack.title || 'song'}`
+          }
         >
-          <i className={isCurrentTrackLiked ? 'bi bi-heart-fill' : 'bi bi-heart'} />
+          <i className={isCurrentTrackLiked ? 'bi bi-heart-fill' : 'bi bi-heart'} aria-hidden="true" />
         </button>
 
-        {/* Queue icon */}
-        <button 
-          className="dock-btn" 
-          onClick={toggleQueue} 
+        <button
+          type="button"
+          className={`dock-btn text-[18px] transition-all duration-300 ${
+            isQueueVisible ? 'text-am-text' : 'text-zinc-500'
+          } ${showVolume ? 'pointer-events-none opacity-0 blur-[8px]' : 'opacity-100'}`}
+          onClick={toggleQueue}
           aria-label="Open queue"
+          aria-expanded={isQueueVisible}
           title="Open queue"
-          style={{ 
-            fontSize: '18px', 
-            color: isQueueVisible ? 'var(--am-accent)' : 'rgba(255, 255, 255, 0.7)',
-            transition: 'all 0.3s ease',
-            filter: showVolume ? 'blur(8px)' : 'none',
-            opacity: showVolume ? 0 : 1,
-            pointerEvents: showVolume ? 'none' : 'auto'
-          }}
         >
-          <i className="bi bi-list-ul"></i>
+          <i className="bi bi-list-ul" aria-hidden="true" />
         </button>
+
         {/* Volume icon and popup */}
-        <div 
-          style={{ display: 'flex', alignItems: 'center', position: 'relative' }}
+        <div
+          className="relative flex items-center"
           onMouseLeave={() => setShowVolume(false)}
         >
           {showVolume && (
-            <div style={{
-              position: 'absolute',
-              right: '-8px', // Align better within dock padding
-              top: '50%',
-              transform: 'translateY(-50%)',
-              width: '140px',
-              height: '36px', // Sleeker pill
-              backgroundColor: '#282828',
-              borderRadius: '18px',
-              display: 'flex',
-              alignItems: 'center',
-              padding: '0 12px 0 16px',
-              boxShadow: '0 6px 16px rgba(0, 0, 0, 0.5)',
-              zIndex: 20
-            }}>
-              {/* Custom Track Slider */}
-              <div style={{ flex: 1, height: '4px', position: 'relative', backgroundColor: 'rgba(255, 255, 255, 0.15)', borderRadius: '2px' }}>
-                {/* Fill */}
-                <div style={{ 
-                  position: 'absolute', 
-                  top: 0, 
-                  left: 0, 
-                  height: '100%', 
-                  width: `${volume}%`, 
-                  backgroundColor: '#fff', 
-                  borderRadius: '2px',
-                  pointerEvents: 'none'
-                }} />
-                {/* Invisible Range Input */}
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="100" 
+            <div className="absolute top-1/2 -right-2 z-20 flex h-9 w-[140px] -translate-y-1/2 items-center rounded-[18px] border border-zinc-900/10 bg-white pr-3 pl-4 shadow-[0_8px_24px_rgba(15,23,42,0.14)]">
+              <div className="relative h-1 flex-1 rounded-xs bg-zinc-900/15">
+                <div
+                  className="pointer-events-none absolute top-0 left-0 h-full rounded-xs bg-zinc-900"
+                  style={{ width: `${volume}%` }}
+                />
+                <input
+                  type="range"
+                  aria-label="Volume"
+                  min="0"
+                  max="100"
                   value={volume}
                   onChange={(e) => setVolume(Number(e.target.value))}
-                  style={{ 
-                    position: 'absolute', 
-                    top: '-7px', // increase hit area
-                    left: 0, 
-                    width: '100%', 
-                    height: '18px', 
-                    opacity: 0, 
-                    cursor: 'pointer',
-                    margin: 0
-                  }}
+                  className="absolute -top-[7px] left-0 m-0 h-[18px] w-full cursor-pointer opacity-0"
                 />
               </div>
-              <button className="dock-btn" onClick={toggleMute} style={{ fontSize: '16px', color: volume === 0 ? '#fa243c' : '#fff', marginLeft: '12px' }}>
-                <i className={volume === 0 ? "bi bi-volume-mute-fill" : "bi bi-volume-up-fill"}></i>
+              <button
+                type="button"
+                className={`dock-btn ml-3 text-[16px] ${volume === 0 ? 'text-zinc-400' : 'text-am-text'}`}
+                onClick={toggleMute}
+                aria-label={volume === 0 ? 'Unmute' : 'Mute'}
+                title={volume === 0 ? 'Unmute' : 'Mute'}
+              >
+                <i
+                  className={volume === 0 ? 'bi bi-volume-mute-fill' : 'bi bi-volume-up-fill'}
+                  aria-hidden="true"
+                />
               </button>
             </div>
           )}
-          <button className="dock-btn" onClick={() => setShowVolume(true)} style={{ fontSize: '18px', color: 'rgba(255, 255, 255, 0.7)' }}>
-            <i className={volume === 0 ? "bi bi-volume-mute-fill" : "bi bi-volume-up-fill"}></i>
+          <button
+            type="button"
+            className="dock-btn text-[18px] text-zinc-500"
+            onClick={() => setShowVolume((prev) => !prev)}
+            aria-label="Volume controls"
+            aria-expanded={showVolume}
+            title="Volume"
+          >
+            <i
+              className={volume === 0 ? 'bi bi-volume-mute-fill' : 'bi bi-volume-up-fill'}
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>

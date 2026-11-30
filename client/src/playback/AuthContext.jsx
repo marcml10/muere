@@ -1,0 +1,126 @@
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { authClient, signInWithGoogle, signOutUser } from '../lib/authClient';
+import { apiFetch } from '../lib/api';
+import historyStorage from './historyStorage';
+import { readPlaylistFolders, savePlaylistFolders } from './playlistStorage';
+
+const LIKED_STORAGE_KEY = 'muer_liked_songs';
+
+const readLocalLikes = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LIKED_STORAGE_KEY) || '[]');
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+};
+
+const AuthContext = createContext(null);
+
+export const AuthProvider = ({ children }) => {
+  const { data: sessionData, isPending: isAuthLoading, refetch } = authClient.useSession();
+  const user = sessionData?.user || null;
+  const session = sessionData?.session || null;
+
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState(null);
+  const [syncedSnapshot, setSyncedSnapshot] = useState(null);
+  const lastSyncedUserIdRef = useRef(null);
+  const syncListenersRef = useRef(new Set());
+
+  const onSync = useCallback((listener) => {
+    syncListenersRef.current.add(listener);
+    return () => {
+      syncListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!user?.id) return null;
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const merged = await apiFetch('/api/sync', {
+        method: 'POST',
+        body: {
+          likedSongs: readLocalLikes(),
+          playlists: readPlaylistFolders(),
+          history: historyStorage.get(),
+        },
+      });
+
+      try {
+        localStorage.setItem(LIKED_STORAGE_KEY, JSON.stringify(merged.likedSongs || []));
+      } catch (e) {
+        console.error('[Auth] Failed saving synced likes:', e);
+      }
+      savePlaylistFolders(merged.playlists || []);
+      historyStorage.save(merged.history || []);
+
+      const snapshot = { ...merged, syncedAt: Date.now() };
+      setSyncedSnapshot(snapshot);
+      syncListenersRef.current.forEach((listener) => listener(snapshot));
+      return snapshot;
+    } catch (error) {
+      console.error('[Auth] Library sync failed:', error);
+      setSyncError(error.message || 'Sync failed');
+      return null;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      lastSyncedUserIdRef.current = null;
+      return;
+    }
+    if (lastSyncedUserIdRef.current === user.id) return;
+    lastSyncedUserIdRef.current = user.id;
+    void syncNow();
+  }, [user?.id, syncNow]);
+
+  const handleSignInWithGoogle = useCallback(async () => {
+    setSyncError(null);
+    return signInWithGoogle();
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setSyncError(null);
+    await signOutUser();
+    lastSyncedUserIdRef.current = null;
+    setSyncedSnapshot(null);
+    await refetch();
+  }, [refetch]);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        session,
+        isAuthenticated: Boolean(user?.id),
+        isAuthLoading,
+        isSyncing,
+        syncError,
+        syncedSnapshot,
+        onSync,
+        syncNow,
+        signInWithGoogle: handleSignInWithGoogle,
+        signOut: handleSignOut,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = () => {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return ctx;
+};
+
+export default AuthContext;

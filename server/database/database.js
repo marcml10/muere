@@ -1,20 +1,64 @@
-import Database from "better-sqlite3";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
+import 'dotenv/config';
+import pg from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { sql } from 'drizzle-orm';
+import * as schema from './schema.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const { Pool } = pg;
 
-const dbPath = path.join(__dirname, "muer.db");
+const databaseUrl = process.env.DATABASE_URL;
 
-const db = new Database(dbPath);
+const hasSslModeInUrl = (url = '') => /[?&]sslmode=/.test(url);
 
-const schemaPath = path.join(__dirname, "schema.sql");
-const schema = fs.readFileSync(schemaPath, "utf8");
+const resolveSslConfig = (url) => {
+  if (!url) return undefined;
+  if (process.env.DATABASE_SSL === 'true') return { rejectUnauthorized: false };
+  if (hasSslModeInUrl(url)) return undefined;
+  if (process.env.NODE_ENV === 'production' && !url.includes('localhost')) {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+};
 
-db.exec(schema);
+export const pool = databaseUrl
+  ? new Pool({
+      connectionString: databaseUrl,
+      ssl: resolveSslConfig(databaseUrl),
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 15_000,
+    })
+  : null;
 
-console.log("[Database] SQLite database connected");
+if (pool) {
+  pool.on('error', (err) => {
+    console.error('[Database] Unexpected PostgreSQL pool error:', err);
+  });
+}
+
+export const db = pool ? drizzle(pool, { schema }) : null;
+
+export const isDatabaseConfigured = () => Boolean(db);
+
+export const requireDb = () => {
+  if (!db) {
+    const err = new Error('DATABASE_URL is not configured');
+    err.status = 503;
+    err.code = 'DATABASE_UNCONFIGURED';
+    throw err;
+  }
+  return db;
+};
+
+export const checkDatabaseConnection = async () => {
+  if (!db) return 'unconfigured';
+  try {
+    await db.execute(sql`SELECT 1`);
+    return 'connected';
+  } catch (err) {
+    console.error('[Database] Connection check failed:', err.message);
+    return 'error';
+  }
+};
 
 export default db;

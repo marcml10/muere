@@ -1,11 +1,14 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useAuth } from './AuthContext';
+import { apiFetch } from '../lib/api';
 
 const STORAGE_KEY = 'muer_liked_songs';
 
 const LikedContext = createContext();
 
 export const LikedProvider = ({ children }) => {
+  const { isAuthenticated, onSync } = useAuth();
   const [likedSongs, setLikedSongs] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -16,6 +19,16 @@ export const LikedProvider = ({ children }) => {
     }
   });
 
+  useEffect(
+    () =>
+      onSync((snapshot) => {
+        if (snapshot?.likedSongs) {
+          setLikedSongs(snapshot.likedSongs);
+        }
+      }),
+    [onSync]
+  );
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(likedSongs));
@@ -24,31 +37,55 @@ export const LikedProvider = ({ children }) => {
     }
   }, [likedSongs]);
 
-  const toggleLike = (track) => {
-    if (!track || !track.id) return;
-    setLikedSongs((prev) => {
-      const exists = prev.some((item) => item.id === track.id);
-      if (exists) {
-        return prev.filter((item) => item.id !== track.id);
-      } else {
-        const likedEntry = {
-          ...track,
-          likedAt: new Date().toISOString()
-        };
-        return [likedEntry, ...prev];
+  const toggleLike = useCallback(
+    (track) => {
+      if (!track || !track.id) return;
+      const alreadyLiked = likedSongs.some((item) => item.id === track.id);
+
+      setLikedSongs((prev) => {
+        const exists = prev.some((item) => item.id === track.id);
+        if (exists) {
+          return prev.filter((item) => item.id !== track.id);
+        }
+        return [{ ...track, likedAt: new Date().toISOString() }, ...prev];
+      });
+
+      if (isAuthenticated) {
+        if (alreadyLiked) {
+          apiFetch(`/api/likes/${encodeURIComponent(track.id)}`, { method: 'DELETE' }).catch(
+            (err) => console.error('[LikedContext] Failed to unlike track:', err)
+          );
+        } else {
+          apiFetch('/api/likes', { method: 'POST', body: { track } }).catch((err) =>
+            console.error('[LikedContext] Failed to like track:', err)
+          );
+        }
       }
-    });
-  };
+    },
+    [isAuthenticated, likedSongs]
+  );
 
-  const isLiked = (trackId) => {
-    if (!trackId) return false;
-    return likedSongs.some((item) => item.id === trackId);
-  };
+  const isLiked = useCallback(
+    (trackId) => {
+      if (!trackId) return false;
+      return likedSongs.some((item) => item.id === trackId);
+    },
+    [likedSongs]
+  );
 
-  const removeLikedSong = (trackId) => {
-    if (!trackId) return;
-    setLikedSongs((prev) => prev.filter((item) => item.id !== trackId));
-  };
+  const removeLikedSong = useCallback(
+    (trackId) => {
+      if (!trackId) return;
+      setLikedSongs((prev) => prev.filter((item) => item.id !== trackId));
+
+      if (isAuthenticated) {
+        apiFetch(`/api/likes/${encodeURIComponent(trackId)}`, { method: 'DELETE' }).catch((err) =>
+          console.error('[LikedContext] Failed to remove liked track:', err)
+        );
+      }
+    },
+    [isAuthenticated]
+  );
 
   return (
     <LikedContext.Provider value={{ likedSongs, toggleLike, isLiked, removeLikedSong }}>
