@@ -3,6 +3,7 @@ import express from 'express';
 import { eq, sql } from 'drizzle-orm';
 import { requireDb } from '../database/database.js';
 import {
+  likedArtists,
   likedSongs,
   listeningHistory,
   playlistTracks,
@@ -11,8 +12,14 @@ import {
 import { requireAuth } from '../middleware/requireAuth.js';
 import { validateBody } from '../middleware/validate.js';
 import { syncBodySchema } from '../validation/schemas.js';
+import { upsertArtists } from '../services/artists.js';
 import { upsertTracks } from '../services/tracks.js';
-import { getUserHistory, getUserLikes, getUserPlaylists } from '../services/library.js';
+import {
+  getUserHistory,
+  getUserLikedArtists,
+  getUserLikes,
+  getUserPlaylists,
+} from '../services/library.js';
 
 const router = express.Router();
 
@@ -24,8 +31,12 @@ const safeDate = (isoString) => {
 
 router.post('/sync', requireAuth, validateBody(syncBodySchema), async (req, res, next) => {
   try {
-    const { likedSongs: guestLikes, playlists: guestPlaylists, history: guestHistory } =
-      req.validatedBody;
+    const {
+      likedSongs: guestLikes,
+      likedArtists: guestLikedArtists,
+      playlists: guestPlaylists,
+      history: guestHistory,
+    } = req.validatedBody;
     const db = requireDb();
     const userId = req.user.id;
 
@@ -36,6 +47,7 @@ router.post('/sync', requireAuth, validateBody(syncBodySchema), async (req, res,
         ...guestHistory,
       ];
       await upsertTracks(allTracks, tx);
+      await upsertArtists(guestLikedArtists, tx);
 
       if (guestLikes.length > 0) {
         await tx
@@ -45,6 +57,19 @@ router.post('/sync', requireAuth, validateBody(syncBodySchema), async (req, res,
               userId,
               trackId: song.id,
               likedAt: safeDate(song.likedAt),
+            }))
+          )
+          .onConflictDoNothing();
+      }
+
+      if (guestLikedArtists.length > 0) {
+        await tx
+          .insert(likedArtists)
+          .values(
+            guestLikedArtists.map((artist) => ({
+              userId,
+              artistId: artist.id,
+              likedAt: safeDate(artist.likedAt),
             }))
           )
           .onConflictDoNothing();
@@ -107,13 +132,14 @@ router.post('/sync', requireAuth, validateBody(syncBodySchema), async (req, res,
           });
       }
 
-      const [likes, userPlaylists, history] = await Promise.all([
+      const [likes, userLikedArtists, userPlaylists, history] = await Promise.all([
         getUserLikes(userId, tx),
+        getUserLikedArtists(userId, tx),
         getUserPlaylists(userId, tx),
         getUserHistory(userId, 50, tx),
       ]);
 
-      return { likedSongs: likes, playlists: userPlaylists, history };
+      return { likedSongs: likes, likedArtists: userLikedArtists, playlists: userPlaylists, history };
     });
 
     res.json(merged);

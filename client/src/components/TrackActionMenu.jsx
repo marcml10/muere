@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
 const MENU_ITEM_CLASS =
-  'flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-am-text transition-colors hover:bg-zinc-900/[0.06]';
+  'flex w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 py-2 text-left text-[13px] font-medium text-[#e5e2e1] transition-colors hover:bg-white/10 hover:text-white';
 
 const DEFAULT_CONTAINER_CLASS =
-  'w-[230px] rounded-2xl border border-zinc-900/10 bg-white/95 p-2 shadow-[0_14px_36px_rgba(15,23,42,0.14)] backdrop-blur-2xl';
+  'w-[236px] rounded-xl border border-white/10 bg-[#282828] p-1.5 text-white shadow-[0_16px_40px_rgba(0,0,0,0.7)]';
 
 const TrackActionMenu = ({
   song,
@@ -39,13 +39,13 @@ const TrackActionMenu = ({
         onClick={() => setOpenSubmenu((prev) => (prev === 'playlist' ? null : 'playlist'))}
         className={MENU_ITEM_CLASS}
       >
-        <i className="bi bi-music-note-list" aria-hidden="true" />
+        <i className="bi bi-music-note-list text-[#b3b3b3]" aria-hidden="true" />
         <span>Add to playlist</span>
-        <i className="bi bi-chevron-right ml-auto" aria-hidden="true" />
+        <i className="bi bi-chevron-right ml-auto text-[11px] text-[#b3b3b3]" aria-hidden="true" />
       </button>
 
       {openSubmenu === 'playlist' && (
-        <div className="my-0.5 mb-1.5 max-h-40 overflow-y-auto border-l border-zinc-900/12 pl-2">
+        <div className="my-1 max-h-40 overflow-y-auto border-l border-white/15 pl-2">
           <button
             type="button"
             role="menuitem"
@@ -56,7 +56,7 @@ const TrackActionMenu = ({
             className={MENU_ITEM_CLASS}
           >
             <i
-              className={liked ? 'bi bi-heart-fill text-am-accent' : 'bi bi-heart'}
+              className={liked ? 'bi bi-heart-fill text-[#1db954]' : 'bi bi-heart text-[#b3b3b3]'}
               aria-hidden="true"
             />
             <span className="truncate">Liked Songs {liked ? '✓' : ''}</span>
@@ -73,7 +73,7 @@ const TrackActionMenu = ({
               }}
               className={MENU_ITEM_CLASS}
             >
-              <i className="bi bi-folder" aria-hidden="true" />
+              <i className="bi bi-folder text-[#b3b3b3]" aria-hidden="true" />
               <span className="truncate">{folder.name}</span>
             </button>
           ))}
@@ -89,13 +89,13 @@ const TrackActionMenu = ({
             onClick={() => setOpenSubmenu((prev) => (prev === 'sleep' ? null : 'sleep'))}
             className={MENU_ITEM_CLASS}
           >
-            <i className="bi bi-moon-stars" aria-hidden="true" />
+            <i className="bi bi-moon-stars text-[#b3b3b3]" aria-hidden="true" />
             <span>Sleep timer</span>
-            <i className="bi bi-chevron-right ml-auto" aria-hidden="true" />
+            <i className="bi bi-chevron-right ml-auto text-[11px] text-[#b3b3b3]" aria-hidden="true" />
           </button>
 
           {openSubmenu === 'sleep' && (
-            <div className="my-0.5 mb-1.5 border-l border-zinc-900/12 pl-2">
+            <div className="my-1 border-l border-white/15 pl-2">
               {[5, 10, 15, 30, 60].map((minutes) => (
                 <button
                   type="button"
@@ -107,7 +107,7 @@ const TrackActionMenu = ({
                   }}
                   className={MENU_ITEM_CLASS}
                 >
-                  <i className="bi bi-clock" aria-hidden="true" />
+                  <i className="bi bi-clock text-[#b3b3b3]" aria-hidden="true" />
                   <span>{minutes} minutes</span>
                 </button>
               ))}
@@ -125,7 +125,10 @@ const TrackActionMenu = ({
         }}
         className={MENU_ITEM_CLASS}
       >
-        <i className={queued ? 'bi bi-check-circle' : 'bi bi-plus-circle'} aria-hidden="true" />
+        <i
+          className={queued ? 'bi bi-check-circle-fill text-[#1db954]' : 'bi bi-plus-circle text-[#b3b3b3]'}
+          aria-hidden="true"
+        />
         <span>{queued ? 'Remove from queue' : 'Add to queue'}</span>
       </button>
 
@@ -139,10 +142,10 @@ const TrackActionMenu = ({
         className={MENU_ITEM_CLASS}
       >
         <i
-          className={liked ? 'bi bi-heart-fill text-am-accent' : 'bi bi-heart'}
+          className={liked ? 'bi bi-heart-fill text-[#1db954]' : 'bi bi-heart text-[#b3b3b3]'}
           aria-hidden="true"
         />
-        <span>{liked ? 'Remove from Liked' : 'Like'}</span>
+        <span>{liked ? 'Remove from Liked' : 'Save to Liked Songs'}</span>
       </button>
 
       {onShowInfo && (
@@ -155,7 +158,7 @@ const TrackActionMenu = ({
           }}
           className={MENU_ITEM_CLASS}
         >
-          <i className="bi bi-info-circle" aria-hidden="true" />
+          <i className="bi bi-info-circle text-[#b3b3b3]" aria-hidden="true" />
           <span>Song info</span>
         </button>
       )}

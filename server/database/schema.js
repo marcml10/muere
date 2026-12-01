@@ -103,6 +103,33 @@ export const likedSongs = pgTable(
   ]
 );
 
+export const artists = pgTable('artists', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  thumbnailUrl: text('thumbnail_url'),
+  subscriberCount: bigint('subscriber_count', { mode: 'number' }).notNull().default(0),
+  uploadsPlaylistId: text('uploads_playlist_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const likedArtists = pgTable(
+  'liked_artists',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    artistId: text('artist_id')
+      .notNull()
+      .references(() => artists.id, { onDelete: 'cascade' }),
+    likedAt: timestamp('liked_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.artistId] }),
+    index('liked_artists_user_liked_at_idx').on(table.userId, table.likedAt),
+  ]
+);
+
 export const playlists = pgTable(
   'playlists',
   {

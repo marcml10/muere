@@ -1,5 +1,6 @@
 databases:
   - name: muer-db
+    plan: free
     databaseName: muer
     user: muer
 
@@ -7,9 +8,9 @@ services:
   - type: web
     name: muer-api
     runtime: node
+    plan: free
     buildCommand: npm ci --include=dev
-    preDeployCommand: npm run db:migrate
-    startCommand: npm run server
+    startCommand: npm run db:migrate && npm run server
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION

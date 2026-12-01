@@ -217,17 +217,17 @@ const countAnswered = (profile) =>
   }, 0);
 
 const INPUT_CLASS =
-  'w-full rounded-xl border border-am-border bg-zinc-900/[0.03] px-3.5 py-2.5 text-[13.5px] text-am-text placeholder-am-text-secondary/70 transition-colors outline-none focus:border-am-accent focus:bg-am-surface';
+  'w-full rounded-lg border border-white/10 bg-[#242424] px-3.5 py-2.5 text-[13.5px] text-white placeholder-[#727272] transition-colors outline-none focus:border-[#1db954] focus:bg-[#2a2a2a]';
 
 const SectionCard = ({ icon, title, subtitle, children }) => (
-  <section className="flex flex-col gap-6 rounded-2xl border border-am-border bg-am-surface p-5 shadow-xs sm:p-6">
+  <section className="flex flex-col gap-6 rounded-xl border border-white/10 bg-[#181818] p-5 sm:p-6">
     <div className="flex items-start gap-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-zinc-900/[0.06] text-am-text">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#242424] text-[#1db954]">
         <i className={`bi ${icon} text-[16px]`} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <h2 className="m-0 text-[17px] font-semibold text-am-text">{title}</h2>
-        {subtitle && <p className="mt-0.5 mb-0 text-[12.5px] text-am-text-secondary">{subtitle}</p>}
+        <h2 className="m-0 text-[17px] font-bold text-white">{title}</h2>
+        {subtitle && <p className="mt-0.5 mb-0 text-[12.5px] text-[#b3b3b3]">{subtitle}</p>}
       </div>
     </div>
     <div className="flex flex-col gap-6">{children}</div>
@@ -245,7 +245,7 @@ const TextQuestion = ({
   action,
 }) => (
   <div className="flex flex-col gap-2">
-    <label htmlFor={id} className="block text-[13px] leading-snug font-medium text-am-text">
+    <label htmlFor={id} className="block text-[13px] leading-snug font-semibold text-[#e5e2e1]">
       {label}
     </label>
     <div className="relative flex items-center gap-2">
@@ -253,7 +253,7 @@ const TextQuestion = ({
         {prefix && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[13.5px] font-medium text-am-text-secondary"
+            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[13.5px] font-semibold text-[#b3b3b3]"
           >
             {prefix}
           </span>
@@ -328,10 +328,10 @@ const ChipSelector = ({
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span id={labelId} className="text-[13px] leading-snug font-medium text-am-text">
+        <span id={labelId} className="text-[13px] leading-snug font-semibold text-[#e5e2e1]">
           {label}
         </span>
-        {hint && <span className="text-[11.5px] text-am-text-secondary">{hint}</span>}
+        {hint && <span className="text-[11.5px] text-[#b3b3b3]">{hint}</span>}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -343,10 +343,10 @@ const ChipSelector = ({
               type="button"
               aria-pressed={active}
               onClick={() => toggleOption(option)}
-              className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+              className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
                 active
-                  ? 'border-am-accent bg-am-accent text-white shadow-xs'
-                  : 'border-am-border bg-zinc-900/[0.03] text-am-text-secondary hover:border-zinc-900/25 hover:bg-zinc-900/[0.07] hover:text-am-text'
+                  ? 'border-[#1db954] bg-[#1db954] text-black'
+                  : 'border-white/10 bg-[#242424] text-[#b3b3b3] hover:border-white/25 hover:bg-[#2f2f2f] hover:text-white'
               }`}
             >
               {option}
@@ -370,13 +370,13 @@ const ChipSelector = ({
             }}
             placeholder={customPlaceholder}
             aria-label={`Add custom ${label.toLowerCase()}`}
-            className="min-w-0 flex-1 rounded-xl border border-am-border bg-zinc-900/[0.03] px-3 py-1.5 text-[12.5px] text-am-text placeholder-am-text-secondary/70 outline-none focus:border-am-accent focus:bg-am-surface"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#242424] px-3 py-1.5 text-[12.5px] text-white placeholder-[#727272] outline-none focus:border-[#1db954]"
           />
           <button
             type="button"
             disabled={!customValue.trim()}
             onClick={addCustom}
-            className="cursor-pointer rounded-xl border border-am-border bg-zinc-900/[0.05] px-3 py-1.5 text-[12px] font-semibold text-am-text transition-colors hover:bg-zinc-900/[0.1] disabled:cursor-not-allowed disabled:opacity-40"
+            className="cursor-pointer rounded-full border border-white/15 bg-[#282828] px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#333333] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Add
           </button>
@@ -422,10 +422,10 @@ const TagListInput = ({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-[13px] leading-snug font-medium text-am-text">
+        <label htmlFor={id} className="text-[13px] leading-snug font-semibold text-[#e5e2e1]">
           {label}
         </label>
-        {hint && <span className="text-[11.5px] text-am-text-secondary">{hint}</span>}
+        {hint && <span className="text-[11.5px] text-[#b3b3b3]">{hint}</span>}
       </div>
 
       <div className="flex items-center gap-2">
@@ -448,7 +448,7 @@ const TagListInput = ({
           type="button"
           disabled={!draft.trim() || tags.length >= maxItems}
           onClick={() => addTag()}
-          className="cursor-pointer rounded-xl border border-am-border bg-zinc-900/[0.06] px-4 py-2.5 text-[13px] font-semibold text-am-text transition-colors hover:bg-zinc-900/[0.12] disabled:cursor-not-allowed disabled:opacity-40"
+          className="cursor-pointer rounded-full border border-white/15 bg-[#282828] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#333333] disabled:cursor-not-allowed disabled:opacity-40"
         >
           Add
         </button>
@@ -459,7 +459,7 @@ const TagListInput = ({
           {tags.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1.5 rounded-full bg-am-accent py-1 pr-1.5 pl-3 text-[12.5px] font-medium text-white"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1db954] py-1 pr-1.5 pl-3 text-[12.5px] font-bold text-black"
             >
               {onQuickSearch ? (
                 <button
@@ -477,7 +477,7 @@ const TagListInput = ({
                 type="button"
                 onClick={() => removeTag(tag)}
                 aria-label={`Remove ${tag}`}
-                className="grid h-5 w-5 cursor-pointer place-items-center rounded-full border-0 bg-white/20 text-white transition-colors hover:bg-white/35"
+                className="grid h-5 w-5 cursor-pointer place-items-center rounded-full border-0 bg-black/20 text-black transition-colors hover:bg-black/35"
               >
                 <i className="bi bi-x text-[13px]" aria-hidden="true" />
               </button>
@@ -488,13 +488,13 @@ const TagListInput = ({
 
       {remainingSuggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <span className="text-[11.5px] text-am-text-secondary">Quick add:</span>
+          <span className="text-[11.5px] text-[#b3b3b3]">Quick add:</span>
           {remainingSuggestions.slice(0, 6).map((artist) => (
             <button
               key={artist}
               type="button"
               onClick={() => addTag(artist)}
-              className="cursor-pointer rounded-full border border-am-border bg-zinc-900/[0.03] px-2.5 py-0.5 text-[11.5px] text-am-text-secondary transition-colors hover:border-zinc-900/25 hover:text-am-text"
+              className="cursor-pointer rounded-full border border-white/10 bg-[#242424] px-2.5 py-0.5 text-[11.5px] text-[#b3b3b3] transition-colors hover:border-white/25 hover:text-white"
             >
               + {artist}
             </button>
@@ -506,7 +506,7 @@ const TagListInput = ({
 };
 
 const ProfilePage = ({ onTriggerSearch, onNavigate, onBack, canGoBack = true } = {}) => {
-  const { user, isAuthenticated, signInWithGoogle } = useAuth();
+  const { user, isAuthenticated, openLoginDialog } = useAuth();
   const storageKey = getStorageKey(user?.id);
 
   return (
@@ -515,7 +515,7 @@ const ProfilePage = ({ onTriggerSearch, onNavigate, onBack, canGoBack = true } =
       storageKey={storageKey}
       user={user}
       isAuthenticated={isAuthenticated}
-      signInWithGoogle={signInWithGoogle}
+      openLoginDialog={openLoginDialog}
       onTriggerSearch={onTriggerSearch}
       onNavigate={onNavigate}
       onBack={onBack}
@@ -528,7 +528,7 @@ const ProfileContent = ({
   storageKey,
   user,
   isAuthenticated,
-  signInWithGoogle,
+  openLoginDialog,
   onTriggerSearch,
   onNavigate,
   onBack,
@@ -681,10 +681,12 @@ const ProfileContent = ({
       <div className="mx-auto flex max-w-[920px] flex-col gap-6 pb-8">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <PageBackButton onBack={onBack} disabled={!canGoBack} className="mt-1" />
+            <PageBackButton onBack={onBack} disabled={!canGoBack} compact className="mt-1" />
             <div>
-              <h1 className="m-0 text-[32px] font-bold tracking-[-0.5px] text-am-text">Profile</h1>
-              <p className="mt-1 mb-0 text-[13.5px] text-am-text-secondary">
+              <h1 className="m-0 text-[28px] font-extrabold tracking-tight text-white sm:text-[32px]">
+                Profile
+              </h1>
+              <p className="mt-1 mb-0 text-[13.5px] text-[#b3b3b3]">
                 Tell Muer about your musical identity, favorite artists, genres, and listening habits.
               </p>
             </div>
@@ -694,10 +696,10 @@ const ProfileContent = ({
             {!isAuthenticated && (
               <button
                 type="button"
-                onClick={signInWithGoogle}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-am-border bg-am-surface px-4 py-2 text-[12.5px] font-semibold text-am-text transition-colors hover:bg-am-hover"
+                onClick={openLoginDialog}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-[#242424] px-4 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#333333]"
               >
-                <i className="bi bi-google text-am-text" aria-hidden="true" />
+                <i className="bi bi-box-arrow-in-right text-[#1db954]" aria-hidden="true" />
                 <span>Sign in to sync</span>
               </button>
             )}
@@ -705,7 +707,7 @@ const ProfileContent = ({
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-am-accent px-5 py-2 text-[13px] font-semibold text-white shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-[#1db954] px-5 py-2 text-[13px] font-bold text-black shadow-[0_6px_18px_rgba(29,185,84,0.3)] transition-transform hover:scale-105 hover:bg-[#1ed760] disabled:cursor-not-allowed disabled:opacity-55"
             >
               <i
                 className={`bi ${isSaving ? 'bi-arrow-repeat animate-spin' : 'bi-check2-circle'}`}
@@ -716,10 +718,10 @@ const ProfileContent = ({
           </div>
         </header>
 
-        {/* Live Profile Card */}
+        {/* Live Profile Hero Card */}
         <section
           aria-label="Profile overview"
-          className="relative overflow-hidden rounded-2xl border border-am-border bg-gradient-to-br from-zinc-900/[0.05] via-am-surface to-am-surface p-5 shadow-xs sm:p-6"
+          className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-[#1db954]/20 via-[#181818] to-[#181818] p-5 sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-5">
             <div className="flex min-w-0 items-center gap-4">
@@ -728,106 +730,106 @@ const ProfileContent = ({
                   src={user.image}
                   alt={displayTitle}
                   referrerPolicy="no-referrer"
-                  className="h-16 w-16 shrink-0 rounded-full border border-am-border object-cover shadow-xs"
+                  className="h-18 w-18 shrink-0 rounded-full object-cover shadow-lg ring-2 ring-[#1db954]/60"
                 />
               ) : (
-                <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-am-accent text-[24px] font-bold text-white shadow-xs">
+                <div className="grid h-18 w-18 shrink-0 place-items-center rounded-full bg-[#1db954] text-[26px] font-black text-black shadow-lg">
                   {avatarInitial}
                 </div>
               )}
 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="m-0 truncate text-[22px] font-bold text-am-text">{displayTitle}</h2>
+                  <h2 className="m-0 truncate text-[24px] font-extrabold text-white">{displayTitle}</h2>
                   {profile.handle && (
-                    <span className="rounded-full border border-am-border bg-zinc-900/[0.04] px-2.5 py-0.5 text-[12px] font-medium text-am-text-secondary">
+                    <span className="rounded-full border border-white/10 bg-[#242424] px-2.5 py-0.5 text-[12px] font-medium text-[#b3b3b3]">
                       @{profile.handle}
                     </span>
                   )}
                   {profile.currentVibe && (
-                    <span className="rounded-full bg-am-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-white">
+                    <span className="rounded-full bg-[#1db954] px-2.5 py-0.5 text-[11.5px] font-bold text-black">
                       {profile.currentVibe}
                     </span>
                   )}
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-am-text-secondary">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#b3b3b3]">
                   {profile.location && (
                     <span className="inline-flex items-center gap-1">
-                      <i className="bi bi-geo-alt text-am-text" aria-hidden="true" />
+                      <i className="bi bi-geo-alt text-[#1db954]" aria-hidden="true" />
                       {profile.location}
                     </span>
                   )}
                   {profile.favoriteDecade && (
                     <span className="inline-flex items-center gap-1">
-                      <i className="bi bi-vinyl text-am-text" aria-hidden="true" />
+                      <i className="bi bi-vinyl text-[#1db954]" aria-hidden="true" />
                       {profile.favoriteDecade}
                     </span>
                   )}
                   {profile.listeningTime && (
                     <span className="inline-flex items-center gap-1">
-                      <i className="bi bi-clock text-am-text" aria-hidden="true" />
+                      <i className="bi bi-clock text-[#1db954]" aria-hidden="true" />
                       {profile.listeningTime}
                     </span>
                   )}
                 </div>
 
                 {profile.bio && (
-                  <p className="mt-2 mb-0 max-w-[60ch] text-[13px] leading-relaxed text-am-text/85">
+                  <p className="mt-2 mb-0 max-w-[60ch] text-[13px] leading-relaxed text-[#e5e2e1]/90">
                     {profile.bio}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate?.('liked')}
-                className="cursor-pointer rounded-xl border border-am-border bg-am-surface px-3.5 py-2 text-center transition-colors hover:bg-am-hover"
+                className="cursor-pointer rounded-xl border border-white/10 bg-[#242424] px-3.5 py-2 text-center transition-colors hover:bg-[#333333]"
               >
-                <div className="text-[17px] font-bold text-am-text tabular-nums">{likedSongs.length}</div>
-                <div className="text-[11px] text-am-text-secondary">Liked</div>
+                <div className="text-[17px] font-extrabold text-white tabular-nums">{likedSongs.length}</div>
+                <div className="text-[11px] font-medium text-[#b3b3b3]">Liked</div>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate?.('playlists')}
-                className="cursor-pointer rounded-xl border border-am-border bg-am-surface px-3.5 py-2 text-center transition-colors hover:bg-am-hover"
+                className="cursor-pointer rounded-xl border border-white/10 bg-[#242424] px-3.5 py-2 text-center transition-colors hover:bg-[#333333]"
               >
-                <div className="text-[17px] font-bold text-am-text tabular-nums">{folders.length}</div>
-                <div className="text-[11px] text-am-text-secondary">Playlists</div>
+                <div className="text-[17px] font-extrabold text-white tabular-nums">{folders.length}</div>
+                <div className="text-[11px] font-medium text-[#b3b3b3]">Playlists</div>
               </button>
-              <div className="rounded-xl border border-am-border bg-am-surface px-3.5 py-2 text-center">
-                <div className="text-[17px] font-bold text-am-text tabular-nums">{recentlyPlayed.length}</div>
-                <div className="text-[11px] text-am-text-secondary">Recent</div>
+              <div className="rounded-xl border border-white/10 bg-[#242424] px-3.5 py-2 text-center">
+                <div className="text-[17px] font-extrabold text-white tabular-nums">{recentlyPlayed.length}</div>
+                <div className="text-[11px] font-medium text-[#b3b3b3]">Recent</div>
               </div>
             </div>
           </div>
 
           {/* Completion Progress + Quick Links */}
-          <div className="mt-5 border-t border-am-border pt-4">
+          <div className="mt-5 border-t border-white/10 pt-4">
             <div className="mb-1.5 flex items-center justify-between text-[12px]">
-              <span className="font-medium text-am-text-secondary">
+              <span className="font-medium text-[#b3b3b3]">
                 Profile Questionnaire · {answeredCount} of {totalQuestions} answered
               </span>
-              <span className="font-semibold text-am-text tabular-nums">{completionPct}%</span>
+              <span className="font-mono font-bold text-[#1db954] tabular-nums">{completionPct}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900/10">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-am-accent transition-[width] duration-300"
+                className="h-full rounded-full bg-[#1db954] transition-[width] duration-300"
                 style={{ width: `${completionPct}%` }}
               />
             </div>
 
             {(profile.favoriteGenres.length > 0 || profile.favoriteArtists.length > 0) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11.5px] text-am-text-secondary">Jump to listen:</span>
+                <span className="mr-1 text-[11.5px] text-[#b3b3b3]">Jump to listen:</span>
                 {profile.favoriteArtists.slice(0, 4).map((artist) => (
                   <button
                     key={`hero-artist-${artist}`}
                     type="button"
                     onClick={() => onTriggerSearch?.(artist)}
-                    className="cursor-pointer rounded-full border border-am-border bg-am-surface px-2.5 py-0.5 text-[11.5px] font-medium text-am-text transition-colors hover:border-am-accent hover:bg-am-accent hover:text-white"
+                    className="cursor-pointer rounded-full border border-white/10 bg-[#242424] px-2.5 py-0.5 text-[11.5px] font-semibold text-white transition-colors hover:border-[#1db954] hover:bg-[#1db954] hover:text-black"
                   >
                     <i className="bi bi-person-badge mr-1 text-[10px]" aria-hidden="true" />
                     {artist}
@@ -838,7 +840,7 @@ const ProfileContent = ({
                     key={`hero-genre-${genre}`}
                     type="button"
                     onClick={() => onTriggerSearch?.(`${genre} music`)}
-                    className="cursor-pointer rounded-full border border-am-border bg-zinc-900/[0.04] px-2.5 py-0.5 text-[11.5px] font-medium text-am-text-secondary transition-colors hover:bg-am-hover hover:text-am-text"
+                    className="cursor-pointer rounded-full border border-white/10 bg-[#242424] px-2.5 py-0.5 text-[11.5px] font-medium text-[#b3b3b3] transition-colors hover:bg-[#333333] hover:text-white"
                   >
                     #{genre}
                   </button>
@@ -851,14 +853,14 @@ const ProfileContent = ({
         {(isLoadingRemote || saveMessage || saveError) && (
           <div className="space-y-2">
             {isLoadingRemote && (
-              <div className="rounded-xl border border-am-border bg-am-surface px-4 py-2.5 text-[13px] text-am-text-secondary">
+              <div className="rounded-xl border border-white/10 bg-[#181818] px-4 py-2.5 text-[13px] text-[#b3b3b3]">
                 Loading your saved profile...
               </div>
             )}
             {saveMessage && (
               <div
                 role="status"
-                className="flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-500/10 px-4 py-2.5 text-[13px] font-medium text-emerald-800"
+                className="flex items-center gap-2 rounded-xl border border-[#1db954]/30 bg-[#1db954]/15 px-4 py-2.5 text-[13px] font-semibold text-[#53e076]"
               >
                 <i className="bi bi-check-circle-fill" aria-hidden="true" />
                 <span>{saveMessage}</span>
@@ -867,7 +869,7 @@ const ProfileContent = ({
             {saveError && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-xl border border-red-600/25 bg-red-500/10 px-4 py-2.5 text-[13px] font-medium text-red-800"
+                className="flex items-center gap-2 rounded-xl border border-[#ff767b]/30 bg-[#ff767b]/15 px-4 py-2.5 text-[13px] font-semibold text-[#ffb4ab]"
               >
                 <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
                 <span>{saveError}</span>
@@ -924,10 +926,10 @@ const ProfileContent = ({
 
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor="profile-bio" className="text-[13px] leading-snug font-medium text-am-text">
+                <label htmlFor="profile-bio" className="text-[13px] leading-snug font-semibold text-[#e5e2e1]">
                   Short music bio — how would you describe your taste?
                 </label>
-                <span className="text-[11px] text-am-text-secondary tabular-nums">
+                <span className="font-mono text-[11px] text-[#b3b3b3] tabular-nums">
                   {profile.bio.length}/500
                 </span>
               </div>
@@ -987,7 +989,7 @@ const ProfileContent = ({
                       onClick={() => onTriggerSearch(profile.favoriteSong.trim())}
                       aria-label="Search favorite song"
                       title="Search this song"
-                      className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl border border-am-border bg-zinc-900/[0.04] text-am-text transition-colors hover:border-am-accent hover:bg-am-accent hover:text-white"
+                      className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-white/10 bg-[#242424] text-white transition-colors hover:border-[#1db954] hover:bg-[#1db954] hover:text-black"
                     >
                       <i className="bi bi-search text-[14px]" aria-hidden="true" />
                     </button>
@@ -1104,8 +1106,8 @@ const ProfileContent = ({
           </SectionCard>
 
           {/* Footer Save Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-am-border bg-am-surface px-5 py-4 shadow-xs">
-            <div className="text-[12.5px] text-am-text-secondary">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#181818] px-5 py-4">
+            <div className="text-[12.5px] text-[#b3b3b3]">
               {lastSavedAt
                 ? `Last saved ${new Date(lastSavedAt).toLocaleTimeString()}`
                 : isAuthenticated
@@ -1117,14 +1119,14 @@ const ProfileContent = ({
               <button
                 type="button"
                 onClick={handleReset}
-                className="cursor-pointer rounded-full border border-am-border bg-transparent px-4 py-2 text-[12.5px] font-medium text-am-text-secondary transition-colors hover:bg-am-hover hover:text-am-text"
+                className="cursor-pointer rounded-full border border-white/15 bg-transparent px-4 py-2 text-[12.5px] font-semibold text-[#b3b3b3] transition-colors hover:bg-white/10 hover:text-white"
               >
                 Clear Answers
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-am-accent px-5 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-0 bg-[#1db954] px-5 py-2 text-[13px] font-bold text-black transition-transform hover:scale-105 hover:bg-[#1ed760] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <i
                   className={`bi ${isSaving ? 'bi-arrow-repeat animate-spin' : 'bi-check2-circle'}`}

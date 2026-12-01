@@ -15,6 +15,13 @@
       "when": 1796078959797,
       "tag": "0001_majestic_cerebro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796157841711,
+      "tag": "0002_stormy_grim_reaper",
+      "breakpoints": true
     }
   ]
 }

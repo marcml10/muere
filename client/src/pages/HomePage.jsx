@@ -16,6 +16,7 @@ import { LikedProvider } from '../playback/LikedContext';
 import { PlaylistsProvider } from '../playback/PlaylistsContext';
 import YoutubePlayer from '../playback/youtubePlayer';
 import QueuePanel from '../components/QueuePanel';
+import LoginDialog from '../components/LoginDialog';
 import './HomePage.css';
 
 const BASE_VIEWS = ['home', 'search', 'profile', 'settings', 'liked', 'playlists'];
@@ -348,17 +349,20 @@ const HomePage = () => {
           <QueueProvider>
             <LikedProvider>
               <PlaylistsProvider>
-                <div className="apple-music-layout">
+                <div className={`muer-shell${currentView === 'currentSong' ? ' muer-shell--fullscreen' : ''}`}>
                   {/* Hidden YouTube Audio Engine */}
                   <YoutubePlayer />
 
-                  {/* Sidebar */}
-                  <Sidebar
-                    currentView={currentView}
-                    setCurrentView={changeView}
-                    selectedFolderId={navState.playlistFolderId}
-                    onSelectFolder={handleSelectPlaylistFolder}
-                  />
+                  {/* Sidebar (Desktop) & Bottom Tab Bar (Mobile) */}
+                  {currentView !== 'currentSong' && (
+                    <Sidebar
+                      currentView={currentView}
+                      setCurrentView={changeView}
+                      selectedFolderId={navState.playlistFolderId}
+                      onSelectFolder={handleSelectPlaylistFolder}
+                      onOpenChannel={openChannel}
+                    />
+                  )}
 
                   {/* Dynamic Content View */}
                   {activeBaseView === 'home' && (
@@ -367,7 +371,6 @@ const HomePage = () => {
                       onOpenChannel={openChannel}
                       onTriggerSearch={handleTriggerSearch}
                       onSelectFolder={handleSelectPlaylistFolder}
-                      onOpenCurrentSong={openCurrentSong}
                       onBack={handlePageBack}
                       canGoBack={canGoBack}
                     />
@@ -430,6 +433,9 @@ const HomePage = () => {
 
                   {/* Queue Slide-out Panel */}
                   <QueuePanel onOpenChannel={openChannel} />
+
+                  {/* Sign-In Dialog Overlay */}
+                  <LoginDialog />
                 </div>
               </PlaylistsProvider>
             </LikedProvider>

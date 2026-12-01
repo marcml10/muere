@@ -1,6 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlayback } from './playBack';
 import { useQueue } from './QueueContext';
+
+const INITIAL_PACKET_TIMEOUT_MS = 3000;
+const PACKET_STALL_TIMEOUT_MS = 2500;
+const PACKET_CHECK_INTERVAL_MS = 500;
+const USER_PAUSE_GRACE_MS = 500;
+const YOUTUBE_IFRAME_ORIGINS = new Set([
+  'https://www.youtube.com',
+  'https://www.youtube-nocookie.com',
+]);
+
+const parseYouTubePacket = (rawData) => {
+  let payload = rawData;
+  if (typeof payload === 'string') {
+    if (!payload.startsWith('{')) return null;
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      return null;
+    }
+  }
+  return payload && typeof payload === 'object' ? payload : null;
+};
 
 const OFFSCREEN_PLAYER_STYLE = {
   position: 'fixed',
@@ -38,11 +60,38 @@ const YoutubePlayer = () => {
   const seekToRef = useRef(seekTo);
   const setIsPlayingRef = useRef(setIsPlaying);
   const loadedTrackIdRef = useRef(null);
+  const autoPausedRef = useRef(false);
+  const syncedPlayingRef = useRef(null);
+  const userPausedAtRef = useRef(0);
+  const lastPacketAtRef = useRef(0);
+  const hasActivePacketRef = useRef(false);
+  const lastIframeTimeRef = useRef(null);
+  const lastIframeStateRef = useRef(null);
+  const lastPolledTimeRef = useRef(null);
 
   const [apiReady, setApiReady] = useState(() =>
     Boolean(typeof window !== 'undefined' && window.YT && window.YT.Player)
   );
   const [playerLoaded, setPlayerLoaded] = useState(false);
+
+  const syncPlayingFromIframe = useCallback((nextPlaying, { autoPaused = false } = {}) => {
+    autoPausedRef.current = nextPlaying ? false : autoPaused;
+    if (isPlayingRef.current === nextPlaying) return;
+    syncedPlayingRef.current = nextPlaying;
+    isPlayingRef.current = nextPlaying;
+    setIsPlayingRef.current?.(nextPlaying);
+  }, []);
+
+  const markActivePacket = useCallback(() => {
+    lastPacketAtRef.current = Date.now();
+    hasActivePacketRef.current = true;
+    if (
+      !isPlayingRef.current &&
+      (autoPausedRef.current || Date.now() - userPausedAtRef.current > USER_PAUSE_GRACE_MS)
+    ) {
+      syncPlayingFromIframe(true);
+    }
+  }, [syncPlayingFromIframe]);
 
   useEffect(() => {
     nextTrackRef.current = nextTrack;
@@ -103,6 +152,13 @@ const YoutubePlayer = () => {
   useEffect(() => {
     if (!apiReady || !currentTrack) return;
 
+    hasActivePacketRef.current = false;
+    lastIframeTimeRef.current = null;
+    lastIframeStateRef.current = null;
+    lastPolledTimeRef.current = null;
+    lastPacketAtRef.current = Date.now();
+    autoPausedRef.current = false;
+
     if (!playerRef.current) {
       loadedTrackIdRef.current = currentTrack.id;
       playerRef.current = new window.YT.Player('youtube-player', {
@@ -128,8 +184,22 @@ const YoutubePlayer = () => {
           },
           onStateChange: (event) => {
             const state = event.data;
+            lastIframeStateRef.current = state;
+
             if (state === window.YT.PlayerState.ENDED) {
               nextTrackRef.current?.();
+              return;
+            }
+            if (state === window.YT.PlayerState.PLAYING) {
+              markActivePacket();
+              return;
+            }
+            if (
+              state === window.YT.PlayerState.PAUSED &&
+              !document.hidden &&
+              isPlayingRef.current
+            ) {
+              syncPlayingFromIframe(false, { autoPaused: true });
               return;
             }
             // Recover playback if a browser throttles/pauses the hidden tab or queues in CUED state
@@ -139,6 +209,12 @@ const YoutubePlayer = () => {
                 (document.hidden && state === window.YT.PlayerState.PAUSED))
             ) {
               event.target.playVideo();
+            }
+          },
+          onError: () => {
+            lastIframeStateRef.current = null;
+            if (isPlayingRef.current) {
+              syncPlayingFromIframe(false, { autoPaused: true });
             }
           },
         },
@@ -151,10 +227,24 @@ const YoutubePlayer = () => {
         playerRef.current.cueVideoById(currentTrack.id);
       }
     }
-  }, [currentTrack, apiReady]);
+  }, [currentTrack, apiReady, markActivePacket, syncPlayingFromIframe]);
 
   // 3. React to Play/Pause toggles from the UI or MediaSession
   useEffect(() => {
+    if (syncedPlayingRef.current === isPlaying) {
+      syncedPlayingRef.current = null;
+      return;
+    }
+    syncedPlayingRef.current = null;
+
+    if (isPlaying) {
+      autoPausedRef.current = false;
+      lastPacketAtRef.current = Date.now();
+    } else {
+      userPausedAtRef.current = Date.now();
+      lastIframeStateRef.current = null;
+    }
+
     if (playerLoaded && playerRef.current && typeof playerRef.current.playVideo === 'function') {
       if (isPlaying) {
         playerRef.current.playVideo();
@@ -164,9 +254,90 @@ const YoutubePlayer = () => {
     }
   }, [isPlaying, playerLoaded]);
 
+  // 3b. Listen for YouTube iframe packets and auto-pause UI when no packets arrive
+  useEffect(() => {
+    const handleMessage = (event) => {
+      const iframeWin = playerRef.current?.getIframe?.()?.contentWindow;
+      if (iframeWin) {
+        if (event.source !== iframeWin) return;
+      } else if (!YOUTUBE_IFRAME_ORIGINS.has(event.origin)) {
+        return;
+      }
+
+      const payload = parseYouTubePacket(event.data);
+      if (!payload) return;
+
+      if (payload.event === 'onError') {
+        lastIframeStateRef.current = null;
+        if (isPlayingRef.current) {
+          syncPlayingFromIframe(false, { autoPaused: true });
+        }
+        return;
+      }
+
+      if (payload.event === 'onStateChange') {
+        const state = payload.info;
+        if (typeof state === 'number') {
+          lastIframeStateRef.current = state;
+          if (state === 1) {
+            markActivePacket();
+          }
+        }
+        return;
+      }
+
+      if (payload.event === 'infoDelivery' || payload.event === 'initialDelivery') {
+        const info = payload.info;
+        if (!info || typeof info !== 'object') return;
+
+        if (typeof info.playerState === 'number') {
+          lastIframeStateRef.current = info.playerState;
+        }
+
+        const hasNewTime = typeof info.currentTime === 'number' && Number.isFinite(info.currentTime);
+        const prevTime = lastIframeTimeRef.current;
+        const timeAdvanced =
+          hasNewTime && prevTime !== null && Math.abs(info.currentTime - prevTime) > 0.001;
+        if (hasNewTime) {
+          lastIframeTimeRef.current = info.currentTime;
+        }
+
+        if (info.playerState === 1 || (lastIframeStateRef.current === 1 && timeAdvanced)) {
+          markActivePacket();
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [markActivePacket, syncPlayingFromIframe]);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) return undefined;
+
+    lastPacketAtRef.current = Date.now();
+    const interval = setInterval(() => {
+      if (document.hidden || !isPlayingRef.current) return;
+
+      const timeoutMs = hasActivePacketRef.current
+        ? PACKET_STALL_TIMEOUT_MS
+        : INITIAL_PACKET_TIMEOUT_MS;
+
+      if (Date.now() - lastPacketAtRef.current >= timeoutMs) {
+        syncPlayingFromIframe(false, { autoPaused: true });
+      }
+    }, PACKET_CHECK_INTERVAL_MS);
+
+    return () => clearInterval(interval);
+  }, [isPlaying, currentTrack, syncPlayingFromIframe]);
+
   // 4. Keep playback active across tab switches / window minimize & re-sync time on return
   useEffect(() => {
     const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        lastPacketAtRef.current = Date.now();
+      }
+
       const player = playerRef.current;
       if (!player || !playerLoaded) return;
 
@@ -220,6 +391,9 @@ const YoutubePlayer = () => {
       [
         'play',
         () => {
+          autoPausedRef.current = false;
+          syncedPlayingRef.current = true;
+          lastPacketAtRef.current = Date.now();
           isPlayingRef.current = true;
           setIsPlayingRef.current?.(true);
           playerRef.current?.playVideo?.();
@@ -228,6 +402,10 @@ const YoutubePlayer = () => {
       [
         'pause',
         () => {
+          autoPausedRef.current = false;
+          syncedPlayingRef.current = false;
+          userPausedAtRef.current = Date.now();
+          lastIframeStateRef.current = null;
           isPlayingRef.current = false;
           setIsPlayingRef.current?.(false);
           playerRef.current?.pauseVideo?.();
@@ -288,16 +466,35 @@ const YoutubePlayer = () => {
         const dur = playerRef.current.getDuration();
         if (cTime !== undefined) setCurrentTime(cTime);
         if (dur !== undefined) setDuration(dur);
+
+        const playerState =
+          typeof playerRef.current.getPlayerState === 'function'
+            ? playerRef.current.getPlayerState()
+            : null;
+        if (
+          playerState === window.YT?.PlayerState?.PLAYING &&
+          Number.isFinite(cTime) &&
+          lastPolledTimeRef.current !== null &&
+          Math.abs(cTime - lastPolledTimeRef.current) > 0.001
+        ) {
+          markActivePacket();
+        }
+        if (Number.isFinite(cTime)) {
+          lastPolledTimeRef.current = cTime;
+        }
       }, 500);
     }
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isPlaying, playerLoaded, setCurrentTime, setDuration]);
+  }, [isPlaying, playerLoaded, setCurrentTime, setDuration, markActivePacket]);
 
   // 7. Seek Logic
   useEffect(() => {
     if (seekToTime !== null && playerRef.current && typeof playerRef.current.seekTo === 'function') {
+      lastPacketAtRef.current = Date.now();
+      lastIframeTimeRef.current = null;
+      lastPolledTimeRef.current = null;
       playerRef.current.seekTo(seekToTime, true);
       if (isPlayingRef.current && typeof playerRef.current.playVideo === 'function') {
         playerRef.current.playVideo();

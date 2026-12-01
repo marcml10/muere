@@ -1,53 +1,78 @@
 @import "tailwindcss";
 
 @theme {
-  --color-am-bg: #f3f3f5;
-  --color-am-sidebar: #ffffff;
-  --color-am-surface: #ffffff;
-  --color-am-surface-elevated: #ececf0;
-  --color-am-hover: #e5e5ea;
-  --color-am-text: #18181b;
-  --color-am-text-secondary: #686870;
-  --color-am-accent: #18181b;
-  --color-am-like: #18181b;
-  --color-am-danger: #52525b;
-  --color-am-border: rgba(24, 24, 27, 0.1);
-  --font-display: "Montserrat Variable", Montserrat, sans-serif;
-  --font-sans: "Montserrat Variable", Montserrat, sans-serif;
+  --color-sp-canvas: #000000;
+  --color-sp-panel: #121212;
+  --color-sp-card: #181818;
+  --color-sp-hover: #282828;
+  --color-sp-elevated: #242424;
+  --color-sp-green: #1db954;
+  --color-sp-green-bright: #1ed760;
+  --color-sp-green-glow: #53e076;
+
+  --color-am-bg: #000000;
+  --color-am-sidebar: #121212;
+  --color-am-surface: #121212;
+  --color-am-surface-elevated: #181818;
+  --color-am-hover: #282828;
+  --color-am-text: #ffffff;
+  --color-am-text-secondary: #b3b3b3;
+  --color-am-accent: #1db954;
+  --color-am-like: #1db954;
+  --color-am-danger: #ff767b;
+  --color-am-border: rgba(255, 255, 255, 0.08);
+
+  --font-display: "Plus Jakarta Sans", "Montserrat Variable", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Montserrat Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 :root {
-  --am-bg: #f3f3f5;
-  --am-sidebar: #ffffff;
-  --am-surface: #ffffff;
-  --am-surface-elevated: #ececf0;
-  --am-text: #18181b;
-  --am-text-secondary: #686870;
-  --am-accent: #18181b;
-  --am-like: #18181b;
-  --am-danger: #52525b;
-  --am-border: rgba(24, 24, 27, 0.1);
-  --am-player-bg: rgba(255, 255, 255, 0.88);
-  --am-hover: #e5e5ea;
-  --font-display: "Montserrat Variable", Montserrat, sans-serif;
-  --font-text: "Montserrat Variable", Montserrat, sans-serif;
+  --am-bg: #000000;
+  --am-sidebar: #121212;
+  --am-surface: #121212;
+  --am-surface-elevated: #181818;
+  --am-text: #ffffff;
+  --am-text-secondary: #b3b3b3;
+  --am-accent: #1db954;
+  --am-like: #1db954;
+  --am-danger: #ff767b;
+  --am-border: rgba(255, 255, 255, 0.08);
+  --am-player-bg: #000000;
+  --am-hover: #282828;
+  --font-display: "Plus Jakarta Sans", "Montserrat Variable", system-ui, sans-serif;
+  --font-text: "Plus Jakarta Sans", "Montserrat Variable", system-ui, sans-serif;
+  color-scheme: dark;
 }
 
 @layer base {
+  html,
   body {
     margin: 0;
+    padding: 0;
+    background-color: #000000;
+    color: #ffffff;
     font-family: var(--font-text);
-    color: var(--am-text);
-    background-color: var(--am-bg);
+    overscroll-behavior: none;
     -webkit-font-smoothing: antialiased;
   }
 
-  button, input, textarea, select {
+  button,
+  input,
+  textarea,
+  select {
     font-family: inherit;
   }
 
-  h1, h2, h3, .header h1, .top-picks h2 {
+  h1,
+  h2,
+  h3 {
     font-family: var(--font-display);
+  }
+
+  ::selection {
+    background-color: #1db954;
+    color: #000000;
   }
 
   button:focus-visible,
@@ -57,16 +82,16 @@
   select:focus-visible,
   [role="button"]:focus-visible,
   [tabindex="0"]:focus-visible {
-    outline: 2px solid rgba(24, 24, 27, 0.55);
+    outline: 2px solid rgba(29, 185, 84, 0.85);
     outline-offset: 2px;
   }
 }
 
-/* Scrollbar: tracker thumb alone, transparent track, no arrow buttons */
+/* Dark Spotify-style scrollbars */
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(24, 24, 27, 0.22) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
   }
 }
 
@@ -89,12 +114,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(24, 24, 27, 0.22);
+  background-color: rgba(255, 255, 255, 0.2);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(24, 24, 27, 0.36);
+  background-color: rgba(255, 255, 255, 0.36);
 }
 
 ::-webkit-scrollbar-corner {

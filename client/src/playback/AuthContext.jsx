@@ -6,10 +6,11 @@ import historyStorage from './historyStorage';
 import { readPlaylistFolders, savePlaylistFolders } from './playlistStorage';
 
 const LIKED_STORAGE_KEY = 'muer_liked_songs';
+const LIKED_ARTISTS_STORAGE_KEY = 'muer_liked_artists';
 
-const readLocalLikes = () => {
+const readLocalList = (key) => {
   try {
-    const stored = JSON.parse(localStorage.getItem(LIKED_STORAGE_KEY) || '[]');
+    const stored = JSON.parse(localStorage.getItem(key) || '[]');
     return Array.isArray(stored) ? stored : [];
   } catch {
     return [];
@@ -26,6 +27,7 @@ export const AuthProvider = ({ children }) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState(null);
   const [syncedSnapshot, setSyncedSnapshot] = useState(null);
+  const [isLoginDialogOpen, setIsLoginDialogOpen] = useState(false);
   const lastSyncedUserIdRef = useRef(null);
   const syncListenersRef = useRef(new Set());
 
@@ -44,7 +46,8 @@ export const AuthProvider = ({ children }) => {
       const merged = await apiFetch('/api/sync', {
         method: 'POST',
         body: {
-          likedSongs: readLocalLikes(),
+          likedSongs: readLocalList(LIKED_STORAGE_KEY),
+          likedArtists: readLocalList(LIKED_ARTISTS_STORAGE_KEY),
           playlists: readPlaylistFolders(),
           history: historyStorage.get(),
         },
@@ -52,6 +55,10 @@ export const AuthProvider = ({ children }) => {
 
       try {
         localStorage.setItem(LIKED_STORAGE_KEY, JSON.stringify(merged.likedSongs || []));
+        localStorage.setItem(
+          LIKED_ARTISTS_STORAGE_KEY,
+          JSON.stringify(merged.likedArtists || [])
+        );
       } catch (e) {
         console.error('[Auth] Failed saving synced likes:', e);
       }
@@ -81,6 +88,15 @@ export const AuthProvider = ({ children }) => {
     void syncNow();
   }, [user?.id, syncNow]);
 
+  const openLoginDialog = useCallback(() => {
+    setSyncError(null);
+    setIsLoginDialogOpen(true);
+  }, []);
+
+  const closeLoginDialog = useCallback(() => {
+    setIsLoginDialogOpen(false);
+  }, []);
+
   const handleSignInWithGoogle = useCallback(async () => {
     setSyncError(null);
     return signInWithGoogle();
@@ -104,6 +120,9 @@ export const AuthProvider = ({ children }) => {
         isSyncing,
         syncError,
         syncedSnapshot,
+        isLoginDialogOpen: isLoginDialogOpen && !user?.id,
+        openLoginDialog,
+        closeLoginDialog,
         onSync,
         syncNow,
         signInWithGoogle: handleSignInWithGoogle,

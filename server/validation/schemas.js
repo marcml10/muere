@@ -10,6 +10,14 @@ export const trackSchema = z.object({
   viewCount: z.coerce.number().int().min(0).optional().default(0),
 });
 
+export const artistSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(200),
+  thumbnailUrl: z.string().trim().max(1000).nullable().optional(),
+  subscriberCount: z.coerce.number().int().min(0).optional().default(0),
+  uploadsPlaylistId: z.string().trim().max(64).nullable().optional(),
+});
+
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(1, "Query parameter 'q' is required").max(120),
   title: z.string().trim().max(200).optional(),
@@ -42,6 +50,10 @@ export const trackIdParamSchema = z.object({
   trackId: z.string().trim().min(1).max(64),
 });
 
+export const artistIdParamSchema = z.object({
+  artistId: z.string().trim().min(1).max(64),
+});
+
 export const playlistIdParamSchema = z.object({
   id: z.string().trim().min(1).max(100),
 });
@@ -53,6 +65,10 @@ export const playlistTrackParamsSchema = z.object({
 
 export const likeBodySchema = z.object({
   track: trackSchema,
+});
+
+export const likeArtistBodySchema = z.object({
+  artist: artistSchema,
 });
 
 export const playlistCreateSchema = z.object({
@@ -81,6 +97,15 @@ export const syncBodySchema = z.object({
   likedSongs: z
     .array(
       trackSchema.extend({
+        likedAt: z.string().optional(),
+      })
+    )
+    .max(500)
+    .optional()
+    .default([]),
+  likedArtists: z
+    .array(
+      artistSchema.extend({
         likedAt: z.string().optional(),
       })
     )

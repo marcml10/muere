@@ -21,8 +21,8 @@ const ArtistChannelPanel = ({
   backLabel = 'Back',
 }) => {
   const { addToQueue, toggleSongInQueue, isQueued } = useQueue();
-  const { isLiked, toggleLike } = useLiked();
-  const { startSleepTimer } = usePlayback();
+  const { isLiked, toggleLike, isArtistLiked, toggleLikeArtist } = useLiked();
+  const { currentTrack, isPlaying, togglePlayPause, startSleepTimer } = usePlayback();
   const { folders: playlistFolders, addSongToFolder } = usePlaylists();
 
   const [internalTab, setInternalTab] = useState('songs');
@@ -173,6 +173,7 @@ const ArtistChannelPanel = ({
   const isLoading = channelState.requestKey !== channelRequestKey || channelState.status === 'loading';
   const resolvedChannel =
     (channelState.requestKey === channelRequestKey && channelState.channel) || artistChannel;
+  const artistLiked = Boolean(resolvedChannel?.id && isArtistLiked(resolvedChannel.id));
   const tracks = channelState.requestKey === channelRequestKey ? channelState.tracks : [];
   const playlists = channelState.requestKey === channelRequestKey ? channelState.playlists : [];
   const loadError = channelState.requestKey === channelRequestKey ? channelState.error : null;
@@ -205,62 +206,76 @@ const ArtistChannelPanel = ({
   };
 
   const renderTrackList = (list, keyPrefix) => (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-0.5">
       {list.map((item, index) => {
         const menuKey = `${keyPrefix}-${item.id || index}`;
         const isMenuOpen = openMenuId === menuKey;
         const liked = isLiked(item.id);
+        const isCurrentRow = currentTrack?.id === item.id;
         return (
           <div
             key={menuKey}
             role="button"
             tabIndex={0}
-            onClick={() => addToQueue(list, index)}
+            onClick={() => (isCurrentRow ? togglePlayPause() : addToQueue(list, index))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                addToQueue(list, index);
+                if (isCurrentRow) {
+                  togglePlayPause();
+                } else {
+                  addToQueue(list, index);
+                }
               }
             }}
-            className="group flex cursor-pointer items-center gap-4 rounded-lg px-4 py-2 transition-colors duration-200 hover:bg-zinc-900/[0.05]"
+            className={`group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 transition-colors ${
+              isCurrentRow ? 'bg-white/10' : 'hover:bg-white/[0.07]'
+            }`}
           >
-            <div className="relative h-10 w-[72px] shrink-0 overflow-hidden rounded bg-zinc-200">
+            <span className="w-5 shrink-0 text-center font-mono text-[12px] text-[#b3b3b3] tabular-nums">
+              {index + 1}
+            </span>
+
+            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-[#282828]">
               {item.thumbnailUrl ? (
                 <img
                   src={item.thumbnailUrl}
                   alt={item.title}
                   referrerPolicy="no-referrer"
-                  className="h-full w-full rounded object-cover"
+                  className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="grid h-full w-full place-items-center text-am-text-secondary">
+                <div className="grid h-full w-full place-items-center text-[#b3b3b3]">
                   <i className="bi bi-music-note" aria-hidden="true" />
                 </div>
               )}
               <div
                 aria-hidden="true"
-                className="song-play-icon absolute inset-0 flex items-center justify-center rounded bg-black/50 text-[16px] text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                className="absolute inset-0 flex items-center justify-center bg-black/55 text-[16px] text-white opacity-0 transition-opacity group-hover:opacity-100"
               >
-                <i className="bi bi-play-fill" />
+                <i className={`bi ${isCurrentRow && isPlaying ? 'bi-pause-fill' : 'bi-play-fill'}`} />
               </div>
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col justify-center text-left">
-              <div className="truncate text-[16px] font-medium text-am-text">{item.title}</div>
-              <div className="flex min-w-0 items-center gap-1 truncate text-[13px] text-am-text-secondary">
+              <div className={`truncate text-[14px] font-semibold ${isCurrentRow ? 'text-[#1db954]' : 'text-white'}`}>
+                {item.title}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5 truncate text-[12.5px] text-[#b3b3b3]">
                 <ChannelLink
                   name={item.artist}
                   channelId={item.channelId}
                   trackId={item.id}
                   onOpenChannel={onOpenChannel}
+                  className="hover:text-white"
                 />
                 {item.viewCount > 0 && (
-                  <span className="shrink-0">• {formatViewCount(item.viewCount)}</span>
+                  <span className="shrink-0 text-[#727272]">• {formatViewCount(item.viewCount)}</span>
                 )}
               </div>
             </div>
 
-            <div className="ml-auto grid shrink-0 grid-cols-[2rem_3rem_2rem] items-center gap-2 text-[14px] text-am-text-secondary">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 text-[#b3b3b3]">
               <button
                 type="button"
                 aria-label={liked ? `Unlike ${item.title}` : `Like ${item.title}`}
@@ -269,17 +284,14 @@ const ArtistChannelPanel = ({
                   e.stopPropagation();
                   toggleLike(item);
                 }}
-                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[16px] leading-none transition-all hover:scale-115 ${
-                  liked ? 'text-am-like' : 'text-am-text-secondary hover:text-am-text'
+                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent transition-transform hover:scale-110 ${
+                  liked ? 'text-[#1db954]' : 'text-[#b3b3b3] hover:text-white'
                 }`}
               >
-                <i
-                  className={`${liked ? 'bi bi-heart-fill' : 'bi bi-heart'} inline-flex items-center justify-center leading-none`}
-                  aria-hidden="true"
-                />
+                <i className={liked ? 'bi bi-heart-fill text-[14px]' : 'bi bi-heart text-[14px]'} aria-hidden="true" />
               </button>
 
-              <span className="flex h-8 w-full items-center justify-end text-right text-[13px] leading-none text-am-text-secondary tabular-nums">
+              <span className="hidden w-12 text-right font-mono text-[12px] text-[#b3b3b3] tabular-nums sm:inline">
                 {formatDuration(item.duration)}
               </span>
 
@@ -293,12 +305,9 @@ const ArtistChannelPanel = ({
                     event.stopPropagation();
                     setOpenMenuId(isMenuOpen ? null : menuKey);
                   }}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[18px] leading-none text-am-text-secondary transition-colors hover:text-am-text"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[16px] text-[#b3b3b3] transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  <i
-                    className="bi bi-three-dots-vertical inline-flex items-center justify-center leading-none"
-                    aria-hidden="true"
-                  />
+                  <i className="bi bi-three-dots" aria-hidden="true" />
                 </button>
                 {isMenuOpen && (
                   <TrackActionMenu
@@ -313,7 +322,7 @@ const ArtistChannelPanel = ({
                     onStartSleepTimer={startSleepTimer}
                     onShowInfo={onShowInfo}
                     closeOnMouseLeave
-                    className="absolute top-full right-0 z-30 mt-1 w-60 rounded-[24px] border border-zinc-900/10 bg-white/95 p-2 shadow-[0_12px_32px_rgba(24,24,27,0.14)] backdrop-blur-xl"
+                    className="absolute top-full right-0 z-30 mt-1 w-60 rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.75)]"
                   />
                 )}
               </div>
@@ -325,13 +334,13 @@ const ArtistChannelPanel = ({
   );
 
   return (
-    <div className="w-full min-w-0">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full min-w-0 rounded-xl border border-white/10 bg-[#181818] p-4 sm:p-5">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-zinc-900/12 bg-zinc-900/[0.04] px-3.5 py-1.5 text-[13px] font-medium text-am-text transition-colors hover:bg-zinc-900/[0.08]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-[#242424] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#333333]"
           >
             <i className="bi bi-arrow-left" aria-hidden="true" />
             <span>{backLabel}</span>
@@ -341,50 +350,65 @@ const ArtistChannelPanel = ({
               src={resolvedChannel.thumbnailUrl}
               alt={resolvedChannel.name}
               referrerPolicy="no-referrer"
-              className="h-10 w-10 shrink-0 rounded-full object-cover shadow-[0_4px_12px_rgba(24,24,27,0.14)]"
+              className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#1db954]/50"
             />
           )}
           <div className="min-w-0">
-            <h2 className="m-0 truncate border-b-0 pb-0 text-left text-[22px] font-bold text-am-text">
-              {resolvedChannel?.name || 'Channel'}
+            <h2 className="m-0 truncate text-[22px] font-extrabold text-white">
+              {resolvedChannel?.name || 'Artist'}
             </h2>
             {resolvedChannel?.subscriberCount > 0 && (
-              <span className="block text-left text-[12px] text-am-text-secondary">
+              <span className="block text-[12px] text-[#b3b3b3]">
                 {formatSubscriberCount(resolvedChannel.subscriberCount)}
               </span>
             )}
           </div>
+          {resolvedChannel?.id && (
+            <button
+              type="button"
+              onClick={() => toggleLikeArtist(resolvedChannel)}
+              aria-pressed={artistLiked}
+              aria-label={artistLiked ? `Unlike ${resolvedChannel.name}` : `Like ${resolvedChannel.name}`}
+              title={artistLiked ? 'Remove from Liked Artists' : 'Save to Liked Artists'}
+              className={`ml-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition-all ${
+                artistLiked
+                  ? 'border border-[#1db954]/50 bg-[#1db954]/15 text-[#1db954] hover:bg-[#1db954]/25'
+                  : 'border border-white/15 bg-[#242424] text-white hover:border-white/35 hover:bg-[#333333]'
+              }`}
+            >
+              <i className={`bi ${artistLiked ? 'bi-heart-fill' : 'bi-heart'}`} aria-hidden="true" />
+              <span>{artistLiked ? 'Liked' : 'Like'}</span>
+            </button>
+          )}
         </div>
 
         <div
           role="tablist"
           aria-label="Artist channel categories"
-          className="inline-flex rounded-full border border-zinc-900/10 bg-am-surface p-1"
+          className="inline-flex rounded-full bg-[#242424] p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'songs'}
-            onClick={() => {
-              setActiveTab('songs');
-            }}
-            className={`cursor-pointer rounded-full border-0 px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+            onClick={() => setActiveTab('songs')}
+            className={`cursor-pointer rounded-full border-0 px-4 py-1.5 text-[12.5px] font-bold transition-colors ${
               activeTab === 'songs'
-                ? 'bg-am-accent text-white'
-                : 'bg-transparent text-am-text-secondary hover:text-am-text'
+                ? 'bg-white text-black'
+                : 'bg-transparent text-[#b3b3b3] hover:text-white'
             }`}
           >
-            Songs (Videos){!isLoading ? ` (${tracks.length})` : ''}
+            Songs{!isLoading ? ` (${tracks.length})` : ''}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'playlists'}
             onClick={() => setActiveTab('playlists')}
-            className={`cursor-pointer rounded-full border-0 px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`cursor-pointer rounded-full border-0 px-4 py-1.5 text-[12.5px] font-bold transition-colors ${
               activeTab === 'playlists'
-                ? 'bg-am-accent text-white'
-                : 'bg-transparent text-am-text-secondary hover:text-am-text'
+                ? 'bg-white text-black'
+                : 'bg-transparent text-[#b3b3b3] hover:text-white'
             }`}
           >
             Playlists{!isLoading ? ` (${playlists.length})` : ''}
@@ -393,19 +417,19 @@ const ArtistChannelPanel = ({
       </div>
 
       {isLoading ? (
-        <div className="flex min-h-[260px] flex-col items-center justify-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-zinc-900/15 border-t-zinc-900" />
-          <span className="text-[14px] text-am-text-secondary">
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-3">
+          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-white/15 border-t-[#1db954]" />
+          <span className="text-[13.5px] text-[#b3b3b3]">
             Loading {artistChannel.name} channel...
           </span>
         </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-am-border bg-am-surface p-8 text-center">
-          <p className="m-0 mb-3 text-[14px] text-am-text-secondary">{loadError}</p>
+        <div className="rounded-xl border border-white/10 bg-[#121212] p-8 text-center">
+          <p className="m-0 mb-4 text-[14px] text-[#b3b3b3]">{loadError}</p>
           <button
             type="button"
             onClick={onBack}
-            className="cursor-pointer rounded-full border-0 bg-am-accent px-4 py-2 text-[13px] font-semibold text-white"
+            className="cursor-pointer rounded-full border-0 bg-[#1db954] px-5 py-2 text-[13px] font-bold text-black"
           >
             Back to results
           </button>
@@ -414,21 +438,22 @@ const ArtistChannelPanel = ({
         tracks.length > 0 ? (
           <div>
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[13px] text-am-text-secondary">
+              <span className="text-[13px] font-medium text-[#b3b3b3]">
                 {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} on channel
               </span>
               <button
                 type="button"
                 onClick={() => addToQueue(tracks, 0)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-am-accent px-4 py-1.5 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#1db954] px-4 py-1.5 text-[13px] font-bold text-black transition-transform hover:scale-105 hover:bg-[#1ed760]"
               >
-                <i className="bi bi-play-fill text-[16px]" aria-hidden="true" /> Play All
+                <i className="bi bi-play-fill text-[17px]" aria-hidden="true" />
+                <span>Play All</span>
               </button>
             </div>
             {renderTrackList(tracks, 'ch-song')}
           </div>
         ) : (
-          <div className="rounded-xl border border-am-border bg-am-surface/80 p-8 text-center text-[14px] text-am-text-secondary">
+          <div className="rounded-xl border border-white/10 bg-[#121212] p-8 text-center text-[14px] text-[#b3b3b3]">
             No songs found on this channel.
           </div>
         )
@@ -439,12 +464,12 @@ const ArtistChannelPanel = ({
               <button
                 type="button"
                 onClick={closePlaylist}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-900/12 bg-zinc-900/[0.04] px-3 py-1 text-[13px] font-medium text-am-text hover:bg-zinc-900/[0.08]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-[#242424] px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-[#333333]"
               >
                 <i className="bi bi-arrow-left" aria-hidden="true" />
                 <span>Playlists</span>
               </button>
-              <h3 className="m-0 truncate text-[18px] font-semibold text-am-text">
+              <h3 className="m-0 truncate text-[18px] font-bold text-white">
                 {selectedPlaylist.playlist.title}
               </h3>
             </div>
@@ -453,40 +478,41 @@ const ArtistChannelPanel = ({
               <button
                 type="button"
                 onClick={() => addToQueue(selectedPlaylist.tracks, 0)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-am-accent px-4 py-1.5 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#1db954] px-4 py-1.5 text-[13px] font-bold text-black transition-transform hover:scale-105"
               >
-                <i className="bi bi-play-fill text-[16px]" aria-hidden="true" /> Play All
+                <i className="bi bi-play-fill text-[17px]" aria-hidden="true" />
+                <span>Play All</span>
               </button>
             )}
           </div>
 
           {selectedPlaylist.isLoading ? (
             <div className="flex min-h-[200px] flex-col items-center justify-center gap-3">
-              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-zinc-900/15 border-t-zinc-900" />
-              <span className="text-[13px] text-am-text-secondary">Loading playlist tracks...</span>
+              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/15 border-t-[#1db954]" />
+              <span className="text-[13px] text-[#b3b3b3]">Loading playlist tracks...</span>
             </div>
           ) : selectedPlaylist.error ? (
-            <div className="rounded-xl border border-am-border bg-am-surface p-6 text-center text-[14px] text-am-text-secondary">
+            <div className="rounded-xl border border-white/10 bg-[#121212] p-6 text-center text-[14px] text-[#b3b3b3]">
               {selectedPlaylist.error}
             </div>
           ) : selectedPlaylist.tracks.length > 0 ? (
             renderTrackList(selectedPlaylist.tracks, 'ch-pl')
           ) : (
-            <div className="rounded-xl border border-am-border bg-am-surface/80 p-8 text-center text-[14px] text-am-text-secondary">
+            <div className="rounded-xl border border-white/10 bg-[#121212] p-8 text-center text-[14px] text-[#b3b3b3]">
               This playlist has no playable tracks.
             </div>
           )}
         </div>
       ) : playlists.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-4">
           {playlists.map((pl) => (
             <button
               type="button"
               key={pl.id}
               onClick={() => openPlaylist(pl)}
-              className="group flex cursor-pointer flex-col rounded-xl border border-zinc-900/10 bg-am-surface p-3 text-left transition-all hover:border-zinc-900/20 hover:bg-am-surface-elevated"
+              className="group flex cursor-pointer flex-col rounded-xl border border-white/10 bg-[#121212] p-3 text-left transition-colors hover:bg-[#242424]"
             >
-              <div className="relative mb-3 aspect-video w-full overflow-hidden rounded-lg bg-zinc-200">
+              <div className="relative mb-3 aspect-video w-full overflow-hidden rounded-lg bg-[#282828]">
                 {pl.thumbnailUrl ? (
                   <img
                     src={pl.thumbnailUrl}
@@ -495,23 +521,23 @@ const ArtistChannelPanel = ({
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="grid h-full w-full place-items-center text-[24px] text-am-text-secondary">
+                  <div className="grid h-full w-full place-items-center text-[24px] text-[#b3b3b3]">
                     <i className="bi bi-collection-play" aria-hidden="true" />
                   </div>
                 )}
-                <div className="absolute right-2 bottom-2 rounded-md bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white">
+                <div className="absolute right-2 bottom-2 rounded bg-black/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
                   {pl.itemCount} {pl.itemCount === 1 ? 'track' : 'tracks'}
                 </div>
               </div>
-              <span className="truncate text-[15px] font-medium text-am-text" title={pl.title}>
+              <span className="truncate text-[14px] font-bold text-white group-hover:text-[#1db954]" title={pl.title}>
                 {pl.title}
               </span>
-              <span className="mt-0.5 text-[12px] text-am-text-secondary">Channel Playlist</span>
+              <span className="mt-0.5 text-[12px] text-[#b3b3b3]">Channel Playlist</span>
             </button>
           ))}
         </div>
       ) : (
-        <div className="rounded-xl border border-am-border bg-am-surface/60 p-8 text-center text-[14px] text-am-text-secondary">
+        <div className="rounded-xl border border-white/10 bg-[#121212] p-8 text-center text-[14px] text-[#b3b3b3]">
           No public playlists found on this channel.
         </div>
       )}

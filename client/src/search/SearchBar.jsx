@@ -350,10 +350,10 @@ const SearchBar = ({
 
   return (
     <div ref={containerRef} className="relative w-full">
-      <form className="search-bar relative mb-0 w-full" onSubmit={handleSubmit}>
+      <form className="relative mb-0 w-full" onSubmit={handleSubmit}>
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-5 -translate-y-[calc(50%-1px)] text-[15px] text-am-text-secondary"
+          className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[15px] text-[#b3b3b3]"
         >
           <i className="bi bi-search" />
         </span>
@@ -364,21 +364,23 @@ const SearchBar = ({
           aria-expanded={shouldRenderDropdown}
           aria-autocomplete="list"
           aria-controls="musicbrainz-suggestions"
-          placeholder="Search"
+          placeholder="What do you want to listen to?"
           value={searchQuery}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={() => {
             if (combinedSuggestions.length > 0) setIsDropdownOpen(true);
           }}
-          className={`search-input ${searchQuery || loading || isSuggesting ? '!pr-10' : '!pr-5'}`}
+          className={`w-full rounded-full border border-white/10 bg-[#242424] py-2.5 pl-11 text-[14px] font-medium text-white placeholder-[#727272] transition-colors outline-none focus:border-white/50 focus:bg-[#2a2a2a] ${
+            searchQuery || loading || isSuggesting ? 'pr-11' : 'pr-5'
+          }`}
         />
         {loading || isSuggesting ? (
           <span
             aria-label="Searching"
             className="pointer-events-none absolute top-1/2 right-4 flex -translate-y-1/2 items-center justify-center"
           >
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-900/20 border-t-zinc-900" />
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-[#1db954]" />
           </span>
         ) : (
           searchQuery && (
@@ -386,7 +388,7 @@ const SearchBar = ({
               type="button"
               aria-label="Clear search"
               onClick={clearSearch}
-              className="absolute top-1/2 right-3.5 flex -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-1 text-[14px] text-am-text-secondary opacity-70 transition-opacity hover:opacity-100"
+              className="absolute top-1/2 right-3.5 flex -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-1 text-[15px] text-[#b3b3b3] transition-colors hover:text-white"
             >
               <i className="bi bi-x-circle-fill" aria-hidden="true" />
             </button>
@@ -395,17 +397,17 @@ const SearchBar = ({
       </form>
 
       {shouldRenderDropdown && (
-        <div className="absolute top-[calc(100%+8px)] right-0 left-0 z-80 overflow-hidden rounded-2xl border border-zinc-900/10 bg-white/95 p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.14)] backdrop-blur-2xl">
+        <div className="absolute top-[calc(100%+8px)] right-0 left-0 z-80 overflow-hidden rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.75)]">
           {showRecentHeader && (
             <div className="flex items-center justify-between px-3 pt-1 pb-1.5">
-              <span className="text-[11px] font-semibold tracking-wider text-am-text-secondary uppercase">
+              <span className="text-[11px] font-bold tracking-wider text-[#b3b3b3] uppercase">
                 Recent searches
               </span>
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleClearAllRecent}
-                className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-medium text-am-text-secondary hover:text-am-text"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-[#b3b3b3] hover:text-white"
               >
                 Clear
               </button>
@@ -432,29 +434,29 @@ const SearchBar = ({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelectSuggestion(item)}
-                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-0 px-3 py-2 text-left transition-colors ${
-                      isHighlighted ? 'bg-zinc-900/[0.09]' : 'bg-transparent hover:bg-zinc-900/[0.05]'
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg border-0 px-3 py-2 text-left transition-colors ${
+                      isHighlighted ? 'bg-white/15' : 'bg-transparent hover:bg-white/10'
                     }`}
                   >
                     <i
                       className={`bi ${
                         isRecent
-                          ? 'bi-clock-history text-am-text-secondary'
-                          : 'bi-music-note-beamed text-am-text'
+                          ? 'bi-clock-history text-[#b3b3b3]'
+                          : 'bi-music-note-beamed text-[#1db954]'
                       } shrink-0 text-[14px]`}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium text-am-text">
+                      <span className="block truncate text-[13.5px] font-semibold text-white">
                         {item.title}
                       </span>
-                      <span className="block truncate text-[12px] text-am-text-secondary">
+                      <span className="block truncate text-[12px] text-[#b3b3b3]">
                         {item.artist}
                       </span>
                     </span>
                     {!isRecent && (
                       <i
-                        className="bi bi-arrow-up-left shrink-0 text-[12px] text-zinc-400"
+                        className="bi bi-arrow-up-left shrink-0 text-[12px] text-[#727272]"
                         aria-hidden="true"
                       />
                     )}
@@ -466,7 +468,7 @@ const SearchBar = ({
                       title="Remove"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={(e) => handleRemoveRecent(e, item.query)}
-                      className="mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[13px] text-am-text-secondary transition-colors hover:bg-zinc-900/[0.08] hover:text-am-text"
+                      className="mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[14px] text-[#b3b3b3] transition-colors hover:bg-white/10 hover:text-white"
                     >
                       <i className="bi bi-x" aria-hidden="true" />
                     </button>

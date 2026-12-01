@@ -27,3 +27,7 @@ dist-ssr
 AGENTS.md
 .agents/agents
 artifacts.md
+context.txt
+design.md
+skills-lock.json
+docs

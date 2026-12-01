@@ -1,5 +1,7 @@
 import { asc, desc, eq, inArray } from 'drizzle-orm';
 import {
+  artists,
+  likedArtists,
   likedSongs,
   listeningHistory,
   playlistTracks,
@@ -27,6 +29,24 @@ export const getUserLikes = async (userId, executor = requireDb()) => {
     .innerJoin(tracks, eq(likedSongs.trackId, tracks.id))
     .where(eq(likedSongs.userId, userId))
     .orderBy(desc(likedSongs.likedAt));
+
+  return rows;
+};
+
+export const getUserLikedArtists = async (userId, executor = requireDb()) => {
+  const rows = await executor
+    .select({
+      id: artists.id,
+      name: artists.name,
+      thumbnailUrl: artists.thumbnailUrl,
+      subscriberCount: artists.subscriberCount,
+      uploadsPlaylistId: artists.uploadsPlaylistId,
+      likedAt: likedArtists.likedAt,
+    })
+    .from(likedArtists)
+    .innerJoin(artists, eq(likedArtists.artistId, artists.id))
+    .where(eq(likedArtists.userId, userId))
+    .orderBy(desc(likedArtists.likedAt));
 
   return rows;
 };
