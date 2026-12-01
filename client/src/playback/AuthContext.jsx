@@ -1,6 +1,13 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { authClient, signInWithGoogle, signOutUser } from '../lib/authClient';
+import {
+  authClient,
+  completePendingAuth,
+  getInitialAuthError,
+  hasPendingAuthCallback,
+  signInWithGoogle,
+  signOutUser,
+} from '../lib/authClient';
 import { apiFetch } from '../lib/api';
 import historyStorage from './historyStorage';
 import { readPlaylistFolders, savePlaylistFolders } from './playlistStorage';
@@ -26,10 +33,39 @@ export const AuthProvider = ({ children }) => {
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState(null);
+  const [authError, setAuthError] = useState(() => getInitialAuthError());
+  const [isCompletingCallback, setIsCompletingCallback] = useState(() => hasPendingAuthCallback());
   const [syncedSnapshot, setSyncedSnapshot] = useState(null);
-  const [isLoginDialogOpen, setIsLoginDialogOpen] = useState(false);
+  const [isLoginDialogOpen, setIsLoginDialogOpen] = useState(() => Boolean(getInitialAuthError()));
   const lastSyncedUserIdRef = useRef(null);
   const syncListenersRef = useRef(new Set());
+
+  useEffect(() => {
+    if (!hasPendingAuthCallback()) return undefined;
+    let active = true;
+    completePendingAuth()
+      .then((res) => {
+        if (active && res?.exchanged) {
+          return refetch();
+        }
+        return undefined;
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error('[Auth] Failed completing cross-domain sign-in:', error);
+        setAuthError(error?.message || 'Unable to complete Google sign-in.');
+        setIsLoginDialogOpen(true);
+      })
+      .finally(() => {
+        if (active) {
+          setIsCompletingCallback(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refetch]);
 
   const onSync = useCallback((listener) => {
     syncListenersRef.current.add(listener);
@@ -90,20 +126,24 @@ export const AuthProvider = ({ children }) => {
 
   const openLoginDialog = useCallback(() => {
     setSyncError(null);
+    setAuthError(null);
     setIsLoginDialogOpen(true);
   }, []);
 
   const closeLoginDialog = useCallback(() => {
+    setAuthError(null);
     setIsLoginDialogOpen(false);
   }, []);
 
   const handleSignInWithGoogle = useCallback(async () => {
     setSyncError(null);
+    setAuthError(null);
     return signInWithGoogle();
   }, []);
 
   const handleSignOut = useCallback(async () => {
     setSyncError(null);
+    setAuthError(null);
     await signOutUser();
     lastSyncedUserIdRef.current = null;
     setSyncedSnapshot(null);
@@ -116,9 +156,10 @@ export const AuthProvider = ({ children }) => {
         user,
         session,
         isAuthenticated: Boolean(user?.id),
-        isAuthLoading,
+        isAuthLoading: isAuthLoading || isCompletingCallback,
         isSyncing,
         syncError,
+        authError,
         syncedSnapshot,
         isLoginDialogOpen: isLoginDialogOpen && !user?.id,
         openLoginDialog,

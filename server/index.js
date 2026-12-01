@@ -2,8 +2,9 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { toNodeHandler } from 'better-auth/node';
-import { auth } from './auth/auth.js';
+import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
+import { auth, isAuthConfigured } from './auth/auth.js';
+import { allowedOrigins, frontendOrigin, resolveAllowedRedirect } from './auth/origins.js';
 import { isDatabaseConfigured } from './database/database.js';
 import { apiLimiter, authLimiter } from './middleware/rateLimit.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -21,18 +22,6 @@ import { initTrendingScheduler } from './services/youtube.js';
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-const frontendOrigin = process.env.FRONTEND_URL
-  ? (/^https?:\/\//.test(process.env.FRONTEND_URL)
-      ? process.env.FRONTEND_URL
-      : `https://${process.env.FRONTEND_URL}`)
-  : 'http://localhost:5173';
-
-const allowedOrigins = new Set([
-  frontendOrigin,
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-]);
-
 app.set('trust proxy', 1);
 
 app.use(helmet());
@@ -46,8 +35,75 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    exposedHeaders: ['set-auth-token'],
   })
 );
+
+const redirectWithAuthError = (res, callbackURL, code, message) => {
+  const target = new URL(callbackURL);
+  target.searchParams.set('auth_error', code);
+  if (message) {
+    target.searchParams.set('error_description', message);
+  }
+  return res.redirect(302, target.toString());
+};
+
+// Initiate Google OAuth via top-level navigation so the OAuth state cookie is
+// stored in a first-party context on the API domain regardless of 3P cookie rules.
+app.get('/api/auth/google/start', authLimiter, async (req, res, next) => {
+  const rawCallback = typeof req.query.callbackURL === 'string' ? req.query.callbackURL : '';
+  const safeCallbackURL = rawCallback
+    ? resolveAllowedRedirect(rawCallback, null)
+    : frontendOrigin;
+
+  if (!safeCallbackURL) {
+    return res.status(400).json({
+      error: 'Invalid callbackURL',
+      code: 'INVALID_CALLBACK_URL',
+    });
+  }
+
+  if (!auth || !isAuthConfigured()) {
+    return redirectWithAuthError(
+      res,
+      safeCallbackURL,
+      'AUTH_UNCONFIGURED',
+      'Google sign-in is not configured on the server.'
+    );
+  }
+
+  try {
+    const response = await auth.api.signInSocial({
+      body: {
+        provider: 'google',
+        callbackURL: safeCallbackURL,
+        errorCallbackURL: safeCallbackURL,
+      },
+      headers: fromNodeHeaders(req.headers),
+      asResponse: true,
+    });
+
+    const cookies =
+      typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+    for (const cookie of cookies) {
+      res.append('Set-Cookie', cookie);
+    }
+
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.url) {
+      return redirectWithAuthError(
+        res,
+        safeCallbackURL,
+        payload?.code || 'OAUTH_START_FAILED',
+        payload?.message || 'Unable to start Google sign-in.'
+      );
+    }
+
+    return res.redirect(302, payload.url);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // Better Auth must be mounted before express.json()
 const authHandler = auth ? toNodeHandler(auth) : null;

@@ -11,7 +11,7 @@ import {
   formatDuration,
   formatSubscriberCount,
 } from '../search/resultFilter';
-import { API_BASE_URL } from '../lib/api';
+import { API_BASE_URL, getAuthHeaders } from '../lib/api';
 import ArtistChannelPanel from '../components/ArtistChannelPanel';
 import PageBackButton from '../components/PageBackButton';
 import TrackActionMenu from '../components/TrackActionMenu';
@@ -214,6 +214,7 @@ const SearchPage = ({
         setIsLoading(true);
         const response = await fetch(`${API_BASE_URL}/api/search?${params}`, {
           credentials: 'include',
+          headers: getAuthHeaders(),
         });
         if (response.status === 404) {
           handleSearchResults({ tracks: [], channel: null, isChannelSearch: false });

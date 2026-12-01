@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filterAndSortByViews } from './resultFilter';
-import { API_BASE_URL, apiFetch } from '../lib/api';
+import { API_BASE_URL, apiFetch, getAuthHeaders } from '../lib/api';
 import { useAuth } from '../playback/AuthContext';
 import {
   addRecentSearch,
@@ -218,6 +218,7 @@ const SearchBar = ({
       if (onLoadingChange) onLoadingChange(true);
       const response = await fetch(`${API_BASE_URL}/api/search?${params}`, {
         credentials: 'include',
+        headers: getAuthHeaders(),
       });
 
       if (response.status === 404) {

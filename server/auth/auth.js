@@ -1,18 +1,60 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { betterAuth } from 'better-auth';
+import { createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { bearer } from 'better-auth/plugins';
+import { bearer, oneTimeToken } from 'better-auth/plugins';
 import { db } from '../database/database.js';
 import * as schema from '../database/schema.js';
+import { resolveAllowedRedirect, trustedOrigins } from './origins.js';
 
-const frontendOrigin = process.env.FRONTEND_URL
-  ? (/^https?:\/\//.test(process.env.FRONTEND_URL)
-      ? process.env.FRONTEND_URL
-      : `https://${process.env.FRONTEND_URL}`)
-  : 'http://localhost:5173';
+const OTT_TTL_MS = 2 * 60 * 1000;
 
-const trustedOrigins = Array.from(
-  new Set([frontendOrigin, 'http://localhost:5173', 'http://127.0.0.1:5173'])
-);
+const hashOneTimeToken = (token) =>
+  createHash('sha256').update(token).digest('base64url');
+
+/**
+ * Attaches a single-use, short-lived token to cross-origin OAuth callback redirects
+ * via the URL hash fragment so SPAs can exchange it for a Bearer session token
+ * even when browsers block third-party cookies.
+ */
+const crossDomainRedirectPlugin = () => ({
+  id: 'cross-domain-redirect',
+  hooks: {
+    after: [
+      {
+        matcher: (context) => context.path === '/callback/:id',
+        handler: createAuthMiddleware(async (ctx) => {
+          const sessionToken = ctx.context.newSession?.session?.token;
+          const location = ctx.context.responseHeaders?.get('location');
+          if (!sessionToken || !location) return;
+
+          const safeLocation = resolveAllowedRedirect(location, null);
+          if (!safeLocation) return;
+
+          const token = randomBytes(24).toString('base64url');
+          await ctx.context.internalAdapter.createVerificationValue({
+            identifier: `one-time-token:${hashOneTimeToken(token)}`,
+            value: sessionToken,
+            expiresAt: new Date(Date.now() + OTT_TTL_MS),
+          });
+
+          const redirectUrl = new URL(safeLocation);
+          const existingHash = redirectUrl.hash.replace(/^#/, '');
+          redirectUrl.hash = existingHash
+            ? `${existingHash}&ott=${encodeURIComponent(token)}`
+            : `ott=${encodeURIComponent(token)}`;
+          ctx.setHeader('location', redirectUrl.toString());
+        }),
+      },
+    ],
+  },
+});
+
+const rawBaseURL =
+  process.env.BETTER_AUTH_URL?.trim() ||
+  process.env.RENDER_EXTERNAL_URL?.trim() ||
+  'http://localhost:3000';
+const baseURL = rawBaseURL.replace(/\/+$/, '');
 
 const isProd = process.env.NODE_ENV === 'production';
 const authSecret = process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_API_KEY;
@@ -26,13 +68,18 @@ export const auth = db
         provider: 'pg',
         schema,
       }),
-      baseURL:
-        process.env.BETTER_AUTH_URL ||
-        process.env.RENDER_EXTERNAL_URL ||
-        'http://localhost:3000',
+      baseURL,
       secret: authSecret,
       trustedOrigins,
-      plugins: [bearer()],
+      plugins: [
+        bearer(),
+        oneTimeToken({
+          disableClientRequest: true,
+          storeToken: 'hashed',
+          expiresIn: 2,
+        }),
+        crossDomainRedirectPlugin(),
+      ],
       socialProviders: hasGoogleCreds
         ? {
             google: {
@@ -46,7 +93,6 @@ export const auth = db
             defaultCookieAttributes: {
               sameSite: 'none',
               secure: true,
-              partitioned: true,
             },
           }
         : undefined,

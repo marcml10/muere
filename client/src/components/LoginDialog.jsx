@@ -8,9 +8,10 @@ const INCLUDED_FEATURES = [
 ];
 
 const LoginDialog = () => {
-  const { isLoginDialogOpen, closeLoginDialog, signInWithGoogle } = useAuth();
+  const { isLoginDialogOpen, closeLoginDialog, signInWithGoogle, authError: callbackAuthError } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [authError, setAuthError] = useState(null);
+  const [localError, setLocalError] = useState(null);
+  const authError = localError || callbackAuthError;
 
   useEffect(() => {
     if (!isLoginDialogOpen) return undefined;
@@ -26,18 +27,18 @@ const LoginDialog = () => {
   if (!isLoginDialogOpen) return null;
 
   const handleClose = () => {
-    setAuthError(null);
+    setLocalError(null);
     setIsSubmitting(false);
     closeLoginDialog();
   };
 
   const handleGoogleSignIn = async () => {
-    setAuthError(null);
+    setLocalError(null);
     setIsSubmitting(true);
     try {
       await signInWithGoogle();
     } catch (error) {
-      setAuthError(error?.message || 'Unable to start Google sign-in right now.');
+      setLocalError(error?.message || 'Unable to start Google sign-in right now.');
       setIsSubmitting(false);
     }
   };
