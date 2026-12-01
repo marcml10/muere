@@ -33,12 +33,13 @@ services:
         sync: false
       - key: FRONTEND_URL
         fromService:
-          type: static
+          type: web
           name: muer-web
           property: host
 
-  - type: static
+  - type: web
     name: muer-web
+    runtime: static
     buildCommand: npm ci --include=dev && npm run build
     staticPublishPath: ./dist
     routes:
