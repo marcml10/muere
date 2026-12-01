@@ -66,7 +66,7 @@ export const authClient = createAuthClient({
         setAuthToken(authToken);
       }
 
-      const requestUrl = ctx.request?.url || '';
+      const requestUrl = ctx.request?.url ? String(ctx.request.url) : '';
       if (requestUrl.includes('/sign-out')) {
         clearAuthToken();
       } else if (
